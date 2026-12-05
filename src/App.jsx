@@ -7,13 +7,18 @@ import { CustomerHomePage } from './pages/CustomerHomePage.jsx';
 import { CartCheckoutPage } from './pages/CartCheckoutPage.jsx';
 import { OrderTrackingPage } from './pages/OrderTrackingPage.jsx';
 import { CustomerAccountPage } from './pages/CustomerAccountPage.jsx';
+import { NotificationsPage } from './pages/NotificationsPage.jsx';
 import { OrderViewerDashboard } from './pages/OrderViewerDashboard.jsx';
 import { InventoryDashboard } from './pages/InventoryDashboard.jsx';
 import { PricingDashboard } from './pages/PricingDashboard.jsx';
 import { SupportDashboard } from './pages/SupportDashboard.jsx';
 import { OwnerAdminDashboard } from './pages/OwnerAdminDashboard.jsx';
+import { HrDashboard } from './pages/HrDashboard.jsx';
+import { RiderDashboard } from './pages/RiderDashboard.jsx';
+import { ScrollManager } from './components/ScrollManager.jsx';
+import { hasAnyPerm } from './utils/roleRouting.js';
 
-function RoleRoute({ allowedRoles, children }) {
+function PermissionRoute({ requiredPermissions, children }) {
   const { user, loading } = useAuth();
   if (loading) {
     return (
@@ -25,7 +30,7 @@ function RoleRoute({ allowedRoles, children }) {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (!allowedRoles.includes(user.role)) {
+  if (!hasAnyPerm(user, requiredPermissions)) {
     return (
       <div className="min-h-screen bg-light-background flex flex-col items-center justify-center p-6 text-center">
         <div className="max-w-md rounded-lg bg-light-surface border border-light-outline-variant p-8 shadow-sm">
@@ -59,7 +64,7 @@ function ToastBanner() {
       : 'bg-light-inverse-surface text-light-inverse-on-surface';
 
   return (
-    <div className="fixed bottom-20 lg:bottom-6 right-4 z-50 pointer-events-none">
+    <div className="fixed bottom-24 lg:bottom-6 right-16 z-50 pointer-events-none">
       <div className={`px-4 py-2.5 rounded-md shadow-lg font-label text-label-lg ${cls}`}>
         {toast.message}
       </div>
@@ -72,53 +77,71 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <ShopProvider>
+          <ScrollManager />
           <Routes>
             <Route path="/" element={<CustomerHomePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/checkout" element={<CartCheckoutPage />} />
             <Route path="/track" element={<OrderTrackingPage />} />
             <Route path="/track/:orderNumber" element={<OrderTrackingPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/account" element={<CustomerAccountPage />} />
             <Route path="/returns" element={<Navigate to="/account?tab=returns" replace />} />
 
             <Route
               path="/dashboard/viewer"
               element={
-                <RoleRoute allowedRoles={['order_viewer', 'owner_admin']}>
+                <PermissionRoute requiredPermissions={['orders:view']}>
                   <OrderViewerDashboard />
-                </RoleRoute>
+                </PermissionRoute>
               }
             />
             <Route
               path="/dashboard/inventory"
               element={
-                <RoleRoute allowedRoles={['inventory_manager', 'owner_admin']}>
+                <PermissionRoute requiredPermissions={['inventory:manage', 'categories:manage', 'expiry:manage']}>
                   <InventoryDashboard />
-                </RoleRoute>
+                </PermissionRoute>
               }
             />
             <Route
               path="/dashboard/pricing"
               element={
-                <RoleRoute allowedRoles={['price_policy_manager', 'owner_admin']}>
+                <PermissionRoute requiredPermissions={['pricing:manage', 'policies:manage', 'price_history:view']}>
                   <PricingDashboard />
-                </RoleRoute>
+                </PermissionRoute>
               }
             />
             <Route
               path="/dashboard/support"
               element={
-                <RoleRoute allowedRoles={['customer_support', 'owner_admin']}>
+                <PermissionRoute requiredPermissions={['returns:manage', 'complaints:manage']}>
                   <SupportDashboard />
-                </RoleRoute>
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="/dashboard/hr"
+              element={
+                <PermissionRoute requiredPermissions={['employees:manage', 'roles:manage', 'riders:manage', 'hr:manage']}>
+                  <HrDashboard />
+                </PermissionRoute>
+              }
+            />
+            <Route
+              path="/dashboard/rider"
+              element={
+                <PermissionRoute requiredPermissions={['delivery:rider']}>
+                  <RiderDashboard />
+                </PermissionRoute>
               }
             />
             <Route
               path="/dashboard/owner"
               element={
-                <RoleRoute allowedRoles={['owner_admin']}>
+                <PermissionRoute requiredPermissions={['*', 'analytics:view']}>
                   <OwnerAdminDashboard />
-                </RoleRoute>
+                </PermissionRoute>
               }
             />
             <Route path="*" element={<Navigate to="/" replace />} />

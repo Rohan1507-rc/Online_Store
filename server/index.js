@@ -2,7 +2,8 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getDb, applyDueScheduledPrices } from './db.js';
-import { seedIfEmpty } from './seed.js';
+import { seedIfEmpty, syncAssetImages, ensureDefaultRiderLinked } from './seed.js';
+import { startHourlyInventoryScheduler } from './inventoryAi.js';
 import { attachUser } from './auth.js';
 import authRoutes from './routes/authRoutes.js';
 import catalogRoutes from './routes/catalogRoutes.js';
@@ -12,11 +13,15 @@ import inventoryRoutes from './routes/inventoryRoutes.js';
 import pricingRoutes from './routes/pricingRoutes.js';
 import supportRoutes from './routes/supportRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import hrRoutes from './routes/hrRoutes.js';
 
 export function createApp() {
   const db = getDb();
   seedIfEmpty();
+  syncAssetImages();
+  ensureDefaultRiderLinked();
   applyDueScheduledPrices(db);
+  startHourlyInventoryScheduler();
 
   const app = express();
   app.use(express.json({ limit: '4mb' }));
@@ -39,6 +44,7 @@ export function createApp() {
   app.use('/api/pricing', pricingRoutes);
   app.use('/api', supportRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/hr', hrRoutes);
 
   // Error handler
   app.use((err, req, res, next) => {

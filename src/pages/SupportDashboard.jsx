@@ -12,13 +12,11 @@ export function SupportDashboard() {
   const [activeTab, setActiveTab] = useState('open');
   const [returns, setReturns] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [search, setSearch] = useState('');
 
-  // Stage 1 inputs
   const [s1Reason, setS1Reason] = useState('');
-  // Stage 2 inputs
   const [s2Pref, setS2Pref] = useState('refund');
   const [s2Note, setS2Note] = useState('');
-  // Stage 3 inputs
   const [s3Type, setS3Type] = useState('refund');
   const [s3Amount, setS3Amount] = useState('');
   const [s3Method, setS3Method] = useState('UPI');
@@ -47,17 +45,34 @@ export function SupportDashboard() {
   }, []);
 
   const filtered = returns.filter((r) => {
-    if (activeTab === 'open') return !['closed', 'verification_rejected'].includes(r.status);
-    if (activeTab === 'closed') return ['closed', 'completed', 'verification_rejected'].includes(r.status);
-    return true;
+    if (activeTab === 'open' && ['closed', 'verification_rejected'].includes(r.status)) return false;
+    if (activeTab === 'closed' && !['closed', 'completed', 'verification_rejected'].includes(r.status)) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      r.requestNumber.toLowerCase().includes(q) ||
+      r.orderNumber.toLowerCase().includes(q) ||
+      r.customerName.toLowerCase().includes(q)
+    );
   });
+
+  useEffect(() => {
+    if (filtered.length === 0) {
+      if (selected) setSelected(null);
+    } else if (!selected || !filtered.some((r) => r.requestNumber === selected.requestNumber)) {
+      const first = filtered[0];
+      setSelected(first);
+      setS3Amount(String(first.unitPrice || ''));
+      if (first.customerPreference) setS3Type(first.customerPreference);
+    }
+  }, [activeTab, returns.length]);
 
   const handleStage1 = async (decision) => {
     if (!selected) return;
     try {
       const res = await apiFetch(`/api/returns/${selected.requestNumber}/stage1`, {
         method: 'POST',
-        body: { decision, reason: s1Reason || (decision === 'approved' ? 'Complaint verified with order & photo' : '') },
+        body: { decision, reason: s1Reason || (decision === 'approved' ? 'Verified order & photos' : '') },
       });
       setSelected(res.returnRequest);
       setS1Reason('');
@@ -81,7 +96,7 @@ export function SupportDashboard() {
       setS3Amount(String(res.returnRequest.unitPrice || ''));
       setS2Note('');
       await Promise.all([loadReturns(), refreshNotifications()]);
-      showToast('Stage 2 customer confirmation recorded', 'success');
+      showToast('Stage 2 confirmation saved', 'success');
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -112,110 +127,131 @@ export function SupportDashboard() {
   const openCount = returns.filter((r) => !['closed', 'verification_rejected'].includes(r.status)).length;
 
   const navItems = [
-    { id: 'open', label: 'Active Complaints', icon: 'support_agent', badge: openCount },
-    { id: 'closed', label: 'Closed & Rejected', icon: 'task_alt' },
-    { id: 'all', label: 'All Requests', icon: 'list_alt' },
+    { id: 'open', label: 'Open Tickets', icon: 'support_agent', badge: openCount },
+    { id: 'closed', label: 'Resolved & Rejected', icon: 'task_alt' },
+    { id: 'all', label: 'All Tickets', icon: 'list_alt' },
   ];
 
   return (
     <StaffShell
-      title="Customer Support Dashboard"
-      subtitle="3-Stage Return & Complaint Resolution: Verification → Customer Confirmation → Refund or Exchange"
+      title="Customer Support Helpdesk"
+      subtitle="3-stage complaint resolution: Verification → Customer Confirmation → Refund or Exchange"
       navItems={navItems}
       activeTab={activeTab}
       onTabChange={setActiveTab}
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Request Queue */}
-        <div className="lg:col-span-5 rounded-md bg-light-surface border border-light-outline-variant overflow-hidden">
-          <div className="px-4 py-3 border-b border-light-outline-variant flex items-center justify-between bg-light-surface-container-low">
-            <span className="font-title text-title-md">Requests ({filtered.length})</span>
-            <button type="button" onClick={loadReturns} className="font-label text-label-md text-brand-green">
-              Refresh
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left Ticket Inbox */}
+        <section className="lg:col-span-5 rounded-lg bg-white border border-neutral-200 overflow-hidden">
+          <div className="p-3 border-b border-neutral-200 flex items-center gap-2 bg-neutral-50">
+            <div className="flex-1 flex items-center gap-2 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5">
+              <Icon name="search" className="text-[17px] text-neutral-400" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search RET-..., SSS-..., or customer"
+                className="w-full text-[13px] focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={loadReturns}
+              className="p-1.5 rounded border border-neutral-200 bg-white hover:border-brand-green"
+              aria-label="Refresh"
+            >
+              <Icon name="refresh" className="text-[17px]" />
             </button>
           </div>
-          <div className="divide-y divide-light-outline-variant max-h-[75vh] overflow-y-auto">
+
+          <div className="divide-y divide-neutral-100 max-h-[68vh] overflow-y-auto">
             {filtered.length === 0 ? (
-              <div className="p-8 text-center text-light-on-surface-variant">No requests in this view.</div>
+              <div className="p-8 text-center text-[13px] text-neutral-500">No tickets in this queue.</div>
             ) : (
-              filtered.map((rr) => (
-                <button
-                  key={rr.requestNumber}
-                  type="button"
-                  onClick={() => {
-                    setSelected(rr);
-                    setS3Amount(String(rr.unitPrice || ''));
-                    if (rr.customerPreference) setS3Type(rr.customerPreference);
-                  }}
-                  className={`w-full text-left p-4 flex flex-col gap-1 hover:bg-light-surface-container-low transition-colors ${
-                    selected?.requestNumber === rr.requestNumber ? 'bg-brand-green-soft/60' : ''
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-mono-md text-brand-green">{rr.requestNumber}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-brand-yellow-soft font-label text-[11px] uppercase">
-                      Stage {rr.stage} · {rr.status.replace(/_/g, ' ')}
-                    </span>
-                  </div>
-                  <div className="font-title text-title-md">{rr.productName}</div>
-                  <div className="font-body text-label-md text-light-on-surface-variant">
-                    {rr.customerName} · Order #{rr.orderNumber} · {rr.issueType.replace(/_/g, ' ')}
-                  </div>
-                </button>
-              ))
+              filtered.map((rr) => {
+                const active = selected?.requestNumber === rr.requestNumber;
+                return (
+                  <button
+                    key={rr.requestNumber}
+                    type="button"
+                    onClick={() => {
+                      setSelected(rr);
+                      setS3Amount(String(rr.unitPrice || ''));
+                      if (rr.customerPreference) setS3Type(rr.customerPreference);
+                    }}
+                    className={`w-full text-left p-3.5 flex flex-col gap-1 transition-colors ${
+                      active ? 'bg-green-50/60 border-l-4 border-l-brand-green' : 'hover:bg-neutral-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[12px] font-semibold text-brand-green">
+                        {rr.requestNumber}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-neutral-100 text-[10px] font-semibold uppercase text-neutral-700">
+                        Stage {rr.stage} · {rr.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <div className="text-[13.5px] font-semibold text-neutral-900">{rr.productName}</div>
+                    <div className="text-[12px] text-neutral-500">
+                      {rr.customerName} · #{rr.orderNumber} · {rr.issueType.replace(/_/g, ' ')}
+                    </div>
+                  </button>
+                );
+              })
             )}
           </div>
-        </div>
+        </section>
 
-        {/* Selected Return 3-Stage Workspace */}
-        <div className="lg:col-span-7 rounded-md bg-light-surface border border-light-outline-variant p-5 flex flex-col gap-5">
+        {/* Right Resolution Desk */}
+        <section className="lg:col-span-7 rounded-lg bg-white border border-neutral-200 p-4 sm:p-5 flex flex-col gap-4">
           {!selected ? (
-            <div className="py-12 text-center text-light-on-surface-variant">
-              Select a complaint / return request to begin verification.
+            <div className="py-12 text-center text-[13.5px] text-neutral-500">
+              Select a ticket from the inbox to inspect details and process return stages.
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-light-outline-variant pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-neutral-200">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-mono-md text-brand-green">{selected.requestNumber}</span>
-                    <span className="font-mono text-[12px] text-light-on-surface-variant">
+                    <span className="font-mono text-[13px] font-semibold text-brand-green">
+                      {selected.requestNumber}
+                    </span>
+                    <span className="font-mono text-[12px] text-neutral-500">
                       Order #{selected.orderNumber}
                     </span>
                   </div>
-                  <h2 className="font-headline text-headline-md mt-1">
+                  <h2 className="text-[17px] font-bold text-neutral-900 mt-0.5">
                     {selected.productName} ({selected.packSize})
                   </h2>
-                  <p className="font-body text-body-md text-light-on-surface-variant">
-                    Customer: <strong>{selected.customerName}</strong> ({selected.customerPhone}) · Reported: {selected.createdAt}
+                  <p className="text-[12.5px] text-neutral-600">
+                    {selected.customerName} · {selected.customerPhone} · {selected.createdAt}
                   </p>
                 </div>
                 <div className="text-right">
-                  <div className="font-label text-label-sm text-light-on-surface-variant">ITEM VALUE</div>
-                  <div className="font-headline text-headline-md tabular-nums">₹{selected.unitPrice}</div>
+                  <div className="text-[11px] font-semibold uppercase text-neutral-500">Item Value</div>
+                  <div className="text-[18px] font-bold tabular-nums">₹{selected.unitPrice}</div>
                 </div>
               </div>
 
-              {/* Complaint Details & Uploaded Photographs */}
-              <div className="p-4 rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-3">
+              <div className="p-3.5 rounded-md bg-neutral-50 border border-neutral-200 flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="px-2.5 py-0.5 rounded bg-brand-yellow text-on-brand-yellow font-label text-label-sm uppercase">
+                  <span className="px-2 py-0.5 rounded bg-brand-yellow text-neutral-900 text-[11px] font-bold uppercase">
                     {selected.issueType.replace(/_/g, ' ')}
                   </span>
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Policy: {selected.isRefundable ? 'Refundable' : 'Non-Refundable'} ·{' '}
+                  <span className="text-[12px] text-neutral-600">
+                    {selected.isRefundable ? 'Refundable' : 'Non-Refundable'} ·{' '}
                     {selected.isExchangeable ? 'Exchange Eligible' : 'No Exchange'}
                   </span>
                 </div>
-                <p className="font-body text-body-md text-light-on-surface">{selected.description}</p>
+                <p className="text-[13.5px] text-neutral-800">{selected.description}</p>
                 {selected.photos && selected.photos.length > 0 && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     {selected.photos.map((src, i) => (
                       <a key={i} href={src} target="_blank" rel="noreferrer">
                         <img
                           src={src}
-                          alt={`Complaint evidence ${i + 1}`}
-                          className="w-24 h-24 rounded object-cover border border-light-outline-variant"
+                          alt={`Evidence ${i + 1}`}
+                          className="w-20 h-20 rounded-md object-cover border border-neutral-200"
                         />
                       </a>
                     ))}
@@ -223,31 +259,31 @@ export function SupportDashboard() {
                 )}
               </div>
 
-              {/* Visual 3-Stage Progress Tracker */}
               <ReturnProgressTracker returnRequest={selected} />
 
-              {/* Stage 1 Action Panel */}
               {selected.stage === 1 && selected.status === 'pending_verification' && (
-                <div className="p-4 rounded-md border-2 border-brand-yellow bg-brand-yellow-soft flex flex-col gap-3">
-                  <h3 className="font-title text-title-lg">Stage 1: Product Verification</h3>
+                <div className="p-4 rounded-md border border-amber-300 bg-amber-50/70 flex flex-col gap-3">
+                  <h3 className="text-[14px] font-semibold text-neutral-900">
+                    Stage 1: Product Verification
+                  </h3>
                   <input
                     value={s1Reason}
                     onChange={(e) => setS1Reason(e.target.value)}
-                    placeholder="Verification note or rejection reason (required if rejecting)"
-                    className="rounded border border-light-outline-variant bg-white px-3 py-2 text-body-md"
+                    placeholder="Verification note or rejection reason..."
+                    className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-[13px]"
                   />
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => handleStage1('approved')}
-                      className="px-4 py-2 rounded bg-brand-green text-white font-label text-label-md"
+                      className="px-4 py-2 rounded-md bg-brand-green text-white text-[13px] font-semibold"
                     >
                       Approve & Move to Stage 2
                     </button>
                     <button
                       type="button"
                       onClick={() => handleStage1('rejected')}
-                      className="px-4 py-2 rounded bg-light-error text-white font-label text-label-md"
+                      className="px-4 py-2 rounded-md bg-red-600 text-white text-[13px] font-semibold"
                     >
                       Reject Request
                     </button>
@@ -255,15 +291,16 @@ export function SupportDashboard() {
                 </div>
               )}
 
-              {/* Stage 2 Action Panel */}
               {selected.stage === 2 && selected.status === 'awaiting_customer_confirmation' && (
                 <form
                   onSubmit={handleStage2}
-                  className="p-4 rounded-md border-2 border-brand-yellow bg-brand-yellow-soft flex flex-col gap-3"
+                  className="p-4 rounded-md border border-amber-300 bg-amber-50/70 flex flex-col gap-3"
                 >
-                  <h3 className="font-title text-title-lg">Stage 2: Record Customer Confirmation</h3>
-                  <div className="flex flex-wrap gap-3">
-                    <label className="inline-flex items-center gap-2 font-label text-label-md">
+                  <h3 className="text-[14px] font-semibold text-neutral-900">
+                    Stage 2: Customer Confirmation
+                  </h3>
+                  <div className="flex flex-wrap gap-4 text-[13px] font-medium">
+                    <label className="inline-flex items-center gap-2">
                       <input
                         type="radio"
                         name="pref"
@@ -273,7 +310,7 @@ export function SupportDashboard() {
                       />
                       Refund
                     </label>
-                    <label className="inline-flex items-center gap-2 font-label text-label-md">
+                    <label className="inline-flex items-center gap-2">
                       <input
                         type="radio"
                         name="pref"
@@ -287,27 +324,28 @@ export function SupportDashboard() {
                   <input
                     value={s2Note}
                     onChange={(e) => setS2Note(e.target.value)}
-                    placeholder="Call / contact note with customer..."
-                    className="rounded border border-light-outline-variant bg-white px-3 py-2 text-body-md"
+                    placeholder="Customer call / confirmation note..."
+                    className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-[13px]"
                   />
                   <button
                     type="submit"
-                    className="w-fit px-5 py-2 rounded bg-brand-green text-white font-label text-label-md"
+                    className="w-fit px-4 py-2 rounded-md bg-brand-green text-white text-[13px] font-semibold"
                   >
-                    Record Confirmation & Move to Stage 3
+                    Record Confirmation & Proceed to Stage 3
                   </button>
                 </form>
               )}
 
-              {/* Stage 3 Action Panel */}
               {selected.stage === 3 && selected.status === 'confirmed_for_resolution' && (
                 <form
                   onSubmit={handleStage3}
-                  className="p-4 rounded-md border-2 border-brand-green bg-brand-green-soft flex flex-col gap-3"
+                  className="p-4 rounded-md border border-green-300 bg-green-50/60 flex flex-col gap-3"
                 >
-                  <h3 className="font-title text-title-lg">Stage 3: Process Refund or Exchange & Close</h3>
-                  <div className="flex gap-4">
-                    <label className="inline-flex items-center gap-2 font-label text-label-md">
+                  <h3 className="text-[14px] font-semibold text-neutral-900">
+                    Stage 3: Process Refund or Exchange & Close
+                  </h3>
+                  <div className="flex flex-wrap gap-4 text-[13px] font-medium">
+                    <label className="inline-flex items-center gap-2">
                       <input
                         type="radio"
                         name="resType"
@@ -317,7 +355,7 @@ export function SupportDashboard() {
                       />
                       Process Refund
                     </label>
-                    <label className="inline-flex items-center gap-2 font-label text-label-md">
+                    <label className="inline-flex items-center gap-2">
                       <input
                         type="radio"
                         name="resType"
@@ -325,12 +363,12 @@ export function SupportDashboard() {
                         onChange={() => setS3Type('exchange')}
                         className="text-brand-green"
                       />
-                      Arrange Exchange
+                      Arrange Replacement
                     </label>
                   </div>
 
                   {s3Type === 'refund' ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <input
                         required
                         type="number"
@@ -338,12 +376,12 @@ export function SupportDashboard() {
                         value={s3Amount}
                         onChange={(e) => setS3Amount(e.target.value)}
                         placeholder="Refund Amount (₹)"
-                        className="rounded border border-light-outline-variant bg-white px-3 py-2 text-body-md"
+                        className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-[13px]"
                       />
                       <select
                         value={s3Method}
                         onChange={(e) => setS3Method(e.target.value)}
-                        className="rounded border border-light-outline-variant bg-white px-3 py-2 text-body-md"
+                        className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-[13px]"
                       >
                         <option value="UPI">UPI</option>
                         <option value="Sudhir Cash Wallet">Sudhir Cash Wallet</option>
@@ -356,30 +394,27 @@ export function SupportDashboard() {
                       required
                       value={s3Replacement}
                       onChange={(e) => setS3Replacement(e.target.value)}
-                      placeholder="Replacement dispatch details"
-                      className="rounded border border-light-outline-variant bg-white px-3 py-2 text-body-md"
+                      placeholder="Replacement dispatch note"
+                      className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-[13px]"
                     />
                   )}
 
                   <button
                     type="submit"
-                    className="w-fit px-5 py-2.5 rounded bg-brand-green text-white font-label text-label-lg"
+                    className="w-fit px-4 py-2 rounded-md bg-brand-green text-white text-[13px] font-semibold"
                   >
-                    Complete & Close Request
+                    Complete & Close Ticket
                   </button>
                 </form>
               )}
 
-              {/* Closed summary */}
               {(selected.status === 'closed' || selected.status === 'verification_rejected') && (
-                <div className="p-4 rounded-md bg-light-surface-container border border-light-outline-variant">
-                  <div className="font-title text-title-md flex items-center gap-2">
-                    <Icon name="verified" className="text-brand-green text-[20px]" />
-                    <span>
-                      Request {selected.status === 'closed' ? 'Closed' : 'Rejected'}
-                    </span>
+                <div className="p-3.5 rounded-md bg-neutral-50 border border-neutral-200 text-[13px]">
+                  <div className="font-semibold flex items-center gap-1.5 text-neutral-900">
+                    <Icon name="verified" className="text-brand-green text-[18px]" />
+                    Ticket {selected.status === 'closed' ? 'Closed' : 'Rejected'}
                   </div>
-                  <p className="font-body text-body-md text-light-on-surface-variant mt-1">
+                  <p className="text-neutral-600 mt-1">
                     {selected.status === 'closed'
                       ? selected.resolutionType === 'refund'
                         ? `Refunded ₹${selected.refundAmount} via ${selected.refundMethod}. Closed at ${selected.closedAt}.`
@@ -390,7 +425,7 @@ export function SupportDashboard() {
               )}
             </>
           )}
-        </div>
+        </section>
       </div>
     </StaffShell>
   );

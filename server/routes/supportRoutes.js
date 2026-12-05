@@ -9,7 +9,7 @@ import {
   createNotification,
   logAudit,
 } from '../db.js';
-import { ROLES, requireAuth, requireRole } from '../auth.js';
+import { ROLES, requireAuth, requireAnyPermission, hasPermission } from '../auth.js';
 
 const router = express.Router();
 
@@ -188,7 +188,7 @@ router.post('/returns', requireAuth, upload.array('photos', 4), (req, res) => {
 
 router.get('/returns', requireAuth, (req, res) => {
   const db = getDb();
-  const isStaff = [ROLES.CUSTOMER_SUPPORT, ROLES.OWNER_ADMIN].includes(req.user.role);
+  const isStaff = hasPermission(req.user, 'returns:manage') || hasPermission(req.user, 'complaints:manage');
   if (!isStaff && req.user.role !== ROLES.CUSTOMER) {
     return res.status(403).json({ error: 'Not authorized to view return requests.' });
   }
@@ -241,7 +241,7 @@ router.get('/returns', requireAuth, (req, res) => {
 // STAGE 1: Product Verification (Customer Support / Owner)
 router.post(
   '/returns/:requestNumber/stage1',
-  requireRole(ROLES.CUSTOMER_SUPPORT, ROLES.OWNER_ADMIN),
+  requireAnyPermission('returns:manage', 'complaints:manage'),
   (req, res) => {
     const { decision, reason = '' } = req.body || {};
     if (!['approved', 'rejected'].includes(decision)) {
@@ -331,7 +331,7 @@ router.post('/returns/:requestNumber/stage2', requireAuth, (req, res) => {
 
   if (!rr) return res.status(404).json({ error: 'Return request not found.' });
 
-  const isStaff = [ROLES.CUSTOMER_SUPPORT, ROLES.OWNER_ADMIN].includes(req.user.role);
+  const isStaff = hasPermission(req.user, 'returns:manage') || hasPermission(req.user, 'complaints:manage');
   const isOwnerCustomer = req.user.role === ROLES.CUSTOMER && rr.customer_id === req.user.id;
   if (!isStaff && !isOwnerCustomer) {
     return res.status(403).json({ error: 'Not authorized to confirm this return request.' });
@@ -392,7 +392,7 @@ router.post('/returns/:requestNumber/stage2', requireAuth, (req, res) => {
 // STAGE 3: Refund or Exchange & Close Request (Customer Support / Owner)
 router.post(
   '/returns/:requestNumber/stage3',
-  requireRole(ROLES.CUSTOMER_SUPPORT, ROLES.OWNER_ADMIN),
+  requireAnyPermission('returns:manage', 'complaints:manage'),
   (req, res) => {
     const {
       resolutionType,

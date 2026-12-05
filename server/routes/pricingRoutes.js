@@ -3,15 +3,17 @@ import {
   getDb,
   withTransaction,
   applyDueScheduledPrices,
+  computeProductPricing,
+  todayIsoDate,
   notifyCartCustomersOfPriceChange,
   logAudit,
 } from '../db.js';
-import { ROLES, requireRole } from '../auth.js';
+import { requireAnyPermission, requirePermission, hasPermission } from '../auth.js';
 import { formatProduct } from './catalogRoutes.js';
 
 const router = express.Router();
 
-router.use(requireRole(ROLES.PRICE_POLICY_MANAGER, ROLES.OWNER_ADMIN));
+router.use(requireAnyPermission('pricing:manage', 'policies:manage', 'price_history:view'));
 
 router.get('/products', (req, res) => {
   const db = getDb();
@@ -46,26 +48,45 @@ router.patch('/products/:id', (req, res) => {
       returnWindowHours = product.return_window_hours,
     } = req.body || {};
 
-    const newMrp = Number(mrp);
-    const newPrice = Number(sellingPrice);
-    if (newMrp < 0 || newPrice < 0 || Number.isNaN(newMrp) || Number.isNaN(newPrice)) {
-      return { status: 400, body: { error: 'MRP and selling price must be valid non-negative numbers.' } };
+    const isChangingPrice =
+      Number(mrp) !== Number(product.mrp) || Number(sellingPrice) !== Number(product.selling_price);
+    if (isChangingPrice && !hasPermission(req.user, 'pricing:manage')) {
+      return { status: 403, body: { error: 'Permission denied (requires pricing:manage).' } };
     }
-    if (newPrice > newMrp) {
+    if (
+      (isRefundable !== undefined || isExchangeable !== undefined || req.body?.returnPolicyText !== undefined || req.body?.returnWindowHours !== undefined) &&
+      !hasPermission(req.user, 'policies:manage') &&
+      !hasPermission(req.user, 'pricing:manage')
+    ) {
+      return { status: 403, body: { error: 'Permission denied (requires policies:manage).' } };
+    }
+
+    const newMrp = Number(mrp);
+    const newBasePrice = Number(sellingPrice);
+    if (newMrp < 0 || newBasePrice <= 0 || Number.isNaN(newMrp) || Number.isNaN(newBasePrice)) {
+      return { status: 400, body: { error: 'MRP and selling price must be valid positive numbers.' } };
+    }
+    if (newBasePrice > newMrp) {
       return { status: 400, body: { error: 'Selling price cannot exceed MRP.' } };
     }
+
+    const prevPricing = computeProductPricing(product);
+    const nextPromoPct = Number(product.discount_pct || 0);
+    const nextPromoAmt =
+      nextPromoPct > 0 ? Number(((newBasePrice * nextPromoPct) / 100).toFixed(2)) : 0;
 
     const nextRefundable = isRefundable !== undefined ? (isRefundable ? 1 : 0) : product.is_refundable;
     const nextExchangeable = isExchangeable !== undefined ? (isExchangeable ? 1 : 0) : product.is_exchangeable;
 
     db.prepare(
       `UPDATE products
-       SET mrp = ?, selling_price = ?, is_refundable = ?, is_exchangeable = ?,
+       SET mrp = ?, selling_price = ?, discount_amount = ?, is_refundable = ?, is_exchangeable = ?,
            return_policy_text = ?, return_window_hours = ?, updated_at = datetime('now')
        WHERE id = ?`
     ).run(
       newMrp,
-      newPrice,
+      newBasePrice,
+      nextPromoAmt,
       nextRefundable,
       nextExchangeable,
       String(returnPolicyText).trim(),
@@ -73,7 +94,10 @@ router.patch('/products/:id', (req, res) => {
       pid
     );
 
-    if (newMrp !== Number(product.mrp) || newPrice !== Number(product.selling_price)) {
+    const updatedRow = db.prepare(`SELECT * FROM products WHERE id = ?`).get(pid);
+    const nextPricing = computeProductPricing(updatedRow);
+
+    if (newMrp !== Number(product.mrp) || nextPricing.finalPrice !== prevPricing.finalPrice || newBasePrice !== Number(product.selling_price)) {
       db.prepare(
         `INSERT INTO price_history (
           product_id, old_mrp, new_mrp, old_selling_price, new_selling_price,
@@ -83,14 +107,14 @@ router.patch('/products/:id', (req, res) => {
         pid,
         product.mrp,
         newMrp,
-        product.selling_price,
-        newPrice,
+        prevPricing.finalPrice,
+        nextPricing.finalPrice,
         req.user.id,
         req.user.name,
         String(changeReason)
       );
 
-      notifyCartCustomersOfPriceChange(db, product, product.selling_price, newPrice);
+      notifyCartCustomersOfPriceChange(db, product, prevPricing.finalPrice, nextPricing.finalPrice);
     }
 
     logAudit(db, {
@@ -102,8 +126,9 @@ router.patch('/products/:id', (req, res) => {
       entityId: pid,
       details: {
         productName: product.name,
-        oldPrice: product.selling_price,
-        newPrice,
+        oldPrice: prevPricing.finalPrice,
+        newPrice: nextPricing.finalPrice,
+        baseSellingPrice: newBasePrice,
         oldMrp: product.mrp,
         newMrp,
         isRefundable: nextRefundable === 1,
@@ -125,7 +150,215 @@ router.patch('/products/:id', (req, res) => {
   return res.status(result.status).json(result.body);
 });
 
-router.post('/bulk', (req, res) => {
+// Dynamic Discount Management: Add / Edit / Activate / Deactivate / Remove
+function handleSaveProductDiscount(req, res) {
+  const pid = Number(req.params.id);
+  const {
+    discountPct,
+    discountStartAt = '',
+    discountEndAt = '',
+    discountActive = true,
+    reason = 'Dynamic discount updated',
+  } = req.body || {};
+
+  const pct = Number(discountPct);
+  if (Number.isNaN(pct) || pct < 0 || pct >= 100) {
+    return res.status(400).json({ error: 'Discount percentage must be between 0% and 99.9%.' });
+  }
+  const activeFlag = Boolean(discountActive) && pct > 0;
+  const startStr = String(discountStartAt || '').trim();
+  const endStr = String(discountEndAt || '').trim();
+  if (startStr && endStr && endStr < startStr) {
+    return res.status(400).json({ error: 'Discount expiry date cannot be earlier than start date.' });
+  }
+  const today = todayIsoDate();
+  if (activeFlag && endStr && (endStr.includes('T') ? endStr < new Date().toISOString() : endStr < today)) {
+    return res.status(400).json({ error: 'Expiry date cannot be in the past when activating a discount.' });
+  }
+
+  const db = getDb();
+  applyDueScheduledPrices(db);
+
+  const result = withTransaction(db, () => {
+    const product = db.prepare(`SELECT * FROM products WHERE id = ?`).get(pid);
+    if (!product) return { status: 404, body: { error: 'Product not found.' } };
+
+    const basePrice = Number(product.selling_price);
+    const discountAmount = pct > 0 ? Number(((basePrice * pct) / 100).toFixed(2)) : 0;
+    const computedFinal = Number((basePrice - discountAmount).toFixed(2));
+    if (computedFinal <= 0) {
+      return { status: 400, body: { error: 'Discount leaves an invalid or non-positive final price.' } };
+    }
+
+    const prevPricing = computeProductPricing(product);
+    const nowIso = new Date().toISOString();
+
+    db.prepare(
+      `UPDATE products
+       SET discount_pct = ?,
+           discount_amount = ?,
+           discount_start_at = ?,
+           discount_end_at = ?,
+           discount_active = ?,
+           discount_updated_by = ?,
+           discount_updated_by_name = ?,
+           discount_updated_at = ?,
+           updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(
+      pct,
+      discountAmount,
+      startStr,
+      endStr,
+      activeFlag ? 1 : 0,
+      req.user.id,
+      req.user.name,
+      nowIso,
+      pid
+    );
+
+    const updated = db.prepare(`SELECT * FROM products WHERE id = ?`).get(pid);
+    const nextPricing = computeProductPricing(updated);
+
+    if (prevPricing.finalPrice !== nextPricing.finalPrice || prevPricing.promoDiscountPct !== nextPricing.promoDiscountPct) {
+      const reasonText =
+        nextPricing.discountEffectiveActive
+          ? `${reason} (${pct}% OFF: ₹${basePrice} → ₹${nextPricing.finalPrice})`
+          : activeFlag
+          ? `${reason} (${pct}% scheduled for ${startStr})`
+          : `${reason} (Discount deactivated)`;
+
+      db.prepare(
+        `INSERT INTO price_history (
+          product_id, old_mrp, new_mrp, old_selling_price, new_selling_price,
+          changed_by, changed_by_name, change_reason
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        pid,
+        product.mrp,
+        product.mrp,
+        prevPricing.finalPrice,
+        nextPricing.finalPrice,
+        req.user.id,
+        req.user.name,
+        reasonText
+      );
+
+      notifyCartCustomersOfPriceChange(db, product, prevPricing.finalPrice, nextPricing.finalPrice);
+    }
+
+    logAudit(db, {
+      actorId: req.user.id,
+      actorName: req.user.name,
+      actorRole: req.user.role,
+      action: activeFlag ? 'DISCOUNT_SAVED' : 'DISCOUNT_DEACTIVATED',
+      entityType: 'product',
+      entityId: pid,
+      details: {
+        productName: product.name,
+        baseSellingPrice: basePrice,
+        discountPct: pct,
+        discountAmount,
+        finalPrice: nextPricing.finalPrice,
+        discountStartAt: startStr,
+        discountEndAt: endStr,
+        discountActive: activeFlag,
+      },
+    });
+
+    const row = db
+      .prepare(
+        `SELECT p.*, c.slug AS category_slug, c.name AS category_name
+         FROM products p JOIN categories c ON c.id = p.category_id WHERE p.id = ?`
+      )
+      .get(pid);
+
+    return { status: 200, body: { product: formatProduct(row) } };
+  });
+
+  return res.status(result.status).json(result.body);
+}
+
+router.put('/products/:id/discount', requirePermission('pricing:manage'), handleSaveProductDiscount);
+router.post('/products/:id/discount', requirePermission('pricing:manage'), handleSaveProductDiscount);
+
+router.delete('/products/:id/discount', requirePermission('pricing:manage'), (req, res) => {
+  const pid = Number(req.params.id);
+  const db = getDb();
+  applyDueScheduledPrices(db);
+
+  const result = withTransaction(db, () => {
+    const product = db.prepare(`SELECT * FROM products WHERE id = ?`).get(pid);
+    if (!product) return { status: 404, body: { error: 'Product not found.' } };
+
+    const prevPricing = computeProductPricing(product);
+    const nowIso = new Date().toISOString();
+
+    db.prepare(
+      `UPDATE products
+       SET discount_pct = 0,
+           discount_amount = 0,
+           discount_start_at = '',
+           discount_end_at = '',
+           discount_active = 0,
+           discount_updated_by = ?,
+           discount_updated_by_name = ?,
+           discount_updated_at = ?,
+           updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(req.user.id, req.user.name, nowIso, pid);
+
+    const updated = db.prepare(`SELECT * FROM products WHERE id = ?`).get(pid);
+    const nextPricing = computeProductPricing(updated);
+
+    if (prevPricing.finalPrice !== nextPricing.finalPrice) {
+      db.prepare(
+        `INSERT INTO price_history (
+          product_id, old_mrp, new_mrp, old_selling_price, new_selling_price,
+          changed_by, changed_by_name, change_reason
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        pid,
+        product.mrp,
+        product.mrp,
+        prevPricing.finalPrice,
+        nextPricing.finalPrice,
+        req.user.id,
+        req.user.name,
+        'Promotional discount removed'
+      );
+      notifyCartCustomersOfPriceChange(db, product, prevPricing.finalPrice, nextPricing.finalPrice);
+    }
+
+    logAudit(db, {
+      actorId: req.user.id,
+      actorName: req.user.name,
+      actorRole: req.user.role,
+      action: 'DISCOUNT_REMOVED',
+      entityType: 'product',
+      entityId: pid,
+      details: {
+        productName: product.name,
+        oldDiscountPct: product.discount_pct,
+        oldFinalPrice: prevPricing.finalPrice,
+        restoredPrice: nextPricing.finalPrice,
+      },
+    });
+
+    const row = db
+      .prepare(
+        `SELECT p.*, c.slug AS category_slug, c.name AS category_name
+         FROM products p JOIN categories c ON c.id = p.category_id WHERE p.id = ?`
+      )
+      .get(pid);
+
+    return { status: 200, body: { product: formatProduct(row) } };
+  });
+
+  return res.status(result.status).json(result.body);
+});
+
+router.post('/bulk', requirePermission('pricing:manage'), (req, res) => {
   const { updates, percentageDelta, categoryId, reason = 'Bulk price update' } = req.body || {};
   const db = getDb();
   applyDueScheduledPrices(db);
@@ -208,7 +441,7 @@ router.get('/scheduled', (req, res) => {
   return res.json({ schedules });
 });
 
-router.post('/scheduled', (req, res) => {
+router.post('/scheduled', requirePermission('pricing:manage'), (req, res) => {
   const { productId, newMrp, newSellingPrice, effectiveAt, reason = 'Scheduled future price' } = req.body || {};
   if (!productId || newSellingPrice === undefined || !effectiveAt) {
     return res.status(400).json({ error: 'productId, newSellingPrice, and effectiveAt are required.' });
@@ -248,7 +481,7 @@ router.post('/scheduled', (req, res) => {
   });
 });
 
-router.delete('/scheduled/:id', (req, res) => {
+router.delete('/scheduled/:id', requirePermission('pricing:manage'), (req, res) => {
   const db = getDb();
   db.prepare(`UPDATE scheduled_price_changes SET status = 'cancelled' WHERE id = ? AND status = 'pending'`).run(
     Number(req.params.id)

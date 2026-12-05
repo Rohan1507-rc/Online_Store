@@ -6,6 +6,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [addresses, setAddresses] = useState([]);
+  const [monthlySavings, setMonthlySavings] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -31,6 +32,7 @@ export function AuthProvider({ children }) {
       const data = await apiFetch('/api/auth/me');
       setUser(data.user || null);
       setAddresses(data.addresses || []);
+      setMonthlySavings(Number(data.monthlySavings || 0));
       if (data.user) {
         await refreshNotifications(data.user);
       } else {
@@ -41,6 +43,7 @@ export function AuthProvider({ children }) {
     } catch (_) {
       setUser(null);
       setAddresses([]);
+      setMonthlySavings(0);
       return null;
     } finally {
       setLoading(false);
@@ -77,10 +80,41 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const forgotPassword = async (email) => {
+    return apiFetch('/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+    });
+  };
+
+  const resetPassword = async (payload) => {
+    return apiFetch('/api/auth/reset-password', {
+      method: 'POST',
+      body: payload,
+    });
+  };
+
+  const requestOtp = async (phone) => {
+    return apiFetch('/api/auth/otp/request', {
+      method: 'POST',
+      body: { phone },
+    });
+  };
+
+  const verifyOtp = async (phone, code) => {
+    const data = await apiFetch('/api/auth/otp/verify', {
+      method: 'POST',
+      body: { phone, code },
+    });
+    await refreshMe();
+    return data.user;
+  };
+
   const logout = async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setAddresses([]);
+    setMonthlySavings(0);
     setNotifications([]);
     setUnreadCount(0);
   };
@@ -94,6 +128,14 @@ export function AuthProvider({ children }) {
   const deleteAddress = async (id) => {
     const data = await apiFetch(`/api/auth/addresses/${id}`, { method: 'DELETE' });
     setAddresses(data.addresses || []);
+  };
+
+  const updateProfile = async (payload) => {
+    const data = await apiFetch('/api/auth/profile', { method: 'PATCH', body: payload });
+    if (data.user) {
+      setUser(data.user);
+    }
+    return data.user;
   };
 
   const markNotificationRead = async (id) => {
@@ -111,16 +153,22 @@ export function AuthProvider({ children }) {
       value={{
         user,
         addresses,
+        monthlySavings,
         notifications,
         unreadCount,
         loading,
         login,
         register,
+        forgotPassword,
+        resetPassword,
+        requestOtp,
+        verifyOtp,
         logout,
         refreshMe,
         refreshNotifications: () => refreshNotifications(user),
         addAddress,
         deleteAddress,
+        updateProfile,
         markNotificationRead,
         markAllRead,
       }}

@@ -73,6 +73,9 @@ export default {
         'body': ['"Instrument Sans"', 'sans-serif'],
         'label': ['"Instrument Sans"', 'sans-serif'],
         'mono': ['"Source Code Pro"', 'monospace'],
+        'login-display': ['"Poppins"', 'sans-serif'],
+        'login-body': ['"Nunito Sans"', 'sans-serif'],
+        'login-mono': ['"Fira Code"', 'monospace'],
       },
       fontSize: {
         'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '400' }],

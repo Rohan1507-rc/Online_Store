@@ -55,111 +55,78 @@ export function CustomerHomePage() {
 
   const activeCategoryName =
     activeCategory === 'all'
-      ? 'All Categories'
-      : categories.find((c) => c.slug === activeCategory)?.name || 'All Categories';
+      ? 'All Groceries'
+      : categories.find((c) => c.slug === activeCategory)?.name || 'All Groceries';
 
   return (
-    <div className="min-h-screen flex flex-col bg-light-background pb-24 lg:pb-0">
-      <CustomerNavbar />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto px-gutter-md lg:px-gutter-lg py-gutter-lg flex flex-col gap-section">
-        {/* Promotional Hero Banner (preserved from Stitch) */}
-        <section
-          aria-label="Promotional banner"
-          className="relative rounded-lg overflow-hidden bg-brand-yellow border border-light-outline-variant grid grid-cols-1 lg:grid-cols-12 items-center"
-        >
-          <div className="lg:col-span-6 p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-md">
-            <span className="inline-flex items-center gap-1.5 w-fit px-3 py-1 rounded-full bg-light-surface text-light-on-surface font-label text-label-md whitespace-nowrap">
-              <Icon name="local_shipping" filled className="text-[16px] text-brand-green" />
-              <span>FREE DELIVERY ABOVE ₹199</span>
-            </span>
-            <h1 className="font-headline text-display-lg-mobile lg:text-display-lg text-on-brand-yellow text-balance">
-              Fresh Farm Produce & Daily Staples in 10 Mins
-            </h1>
-            <p className="font-body text-body-lg text-on-brand-yellow max-w-prose">
-              Handpicked Indian vegetables, Amul dairy, and pantry essentials delivered straight from Sudhir Super Shop.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <a
-                href="#catalog-grid"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-brand-green text-on-brand-green hover:bg-light-primary transition-colors font-label text-label-lg whitespace-nowrap"
-              >
-                <span>Shop Fresh Deals</span>
-                <Icon name="arrow_forward" className="text-[18px]" />
-              </a>
-              <Link
-                to="/account"
-                className="font-mono text-mono-md text-on-brand-yellow px-3 py-2 rounded bg-brand-yellow-soft border border-light-outline-variant whitespace-nowrap hover:bg-light-surface"
-              >
-                {user ? `Signed in: ${user.name}` : 'Sign in for 6 Roles'}
-              </Link>
-            </div>
-          </div>
-          <div className="lg:col-span-6 h-full">
-            <img
-              src="/assets/fresh-indian-vegetables-mangoes-and-daily-greens.jpg"
-              alt="Fresh Indian vegetables, mangoes, and daily greens"
-              className="w-full h-48 lg:h-80 object-cover"
-            />
-          </div>
-        </section>
-
-        {/* Secondary Promo Strip (preserved from Stitch) */}
-        <section aria-label="Quick offers" className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
-          <button
-            type="button"
-            onClick={() => setActiveCategory('dairy')}
-            className="text-left rounded-md bg-brand-green text-on-brand-green p-gutter-md flex items-center justify-between gap-3 hover:opacity-95 transition-opacity"
-          >
-            <div className="flex flex-col gap-1 min-w-0">
-              <span className="font-label text-label-md text-on-brand-green">DAIRY & MORNINGS</span>
-              <h2 className="font-headline text-headline-md text-on-brand-green">Fresh Milk & Paneer</h2>
-              <p className="font-body text-body-md text-on-brand-green">Chilled delivery in 10 mins</p>
-            </div>
-            <Icon name="egg_alt" className="text-[36px] text-on-brand-green shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveCategory('produce')}
-            className="text-left rounded-md bg-light-surface border border-light-outline-variant p-gutter-md flex items-center justify-between gap-3 hover:border-brand-green transition-colors"
-          >
-            <div className="flex flex-col gap-1 min-w-0">
-              <span className="font-label text-label-md text-brand-green">MANGO SEASON</span>
-              <h2 className="font-headline text-headline-md text-light-on-surface">Ratnagiri Alphonso</h2>
-              <p className="font-body text-body-md text-light-on-surface-variant">Naturally ripened · 4 pcs ₹349</p>
-            </div>
-            <Icon name="eco" className="text-[36px] text-warning shrink-0" />
-          </button>
-
-          <Link
-            to="/account"
-            className="rounded-md bg-brand-yellow-soft border border-light-outline-variant p-gutter-md flex items-center justify-between gap-3 hover:border-brand-green transition-colors"
-          >
-            <div className="flex flex-col gap-1 min-w-0">
-              <span className="font-label text-label-md text-on-brand-yellow-soft">SUDHIR CASH</span>
-              <h2 className="font-headline text-headline-md text-on-brand-yellow-soft tabular-nums">
-                ₹{user ? user.walletBalance : 240} Wallet Balance
-              </h2>
-              <p className="font-body text-body-md text-on-brand-yellow-soft">View orders, wishlist & returns</p>
-            </div>
-            <Icon name="account_balance_wallet" className="text-[36px] text-brand-green shrink-0" />
-          </Link>
-        </section>
-
-        {/* Shop by Category */}
-        <section aria-label="Shop by category" className="flex flex-col gap-gutter-md">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-headline text-headline-lg text-light-on-surface">Shop by Category</h2>
-            <button
-              type="button"
-              onClick={() => setActiveCategory('all')}
-              className="font-label text-label-lg text-brand-green hover:underline whitespace-nowrap"
+    <CustomerNavbar showStickySearch>
+      {() => (
+        <div className="min-h-screen flex flex-col bg-[#F6F7F5] pb-32 lg:pb-0">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-5 sm:gap-7">
+            {/* Clean Commercial Hero Banner */}
+            <section
+              aria-label="Storefront banner"
+              className="rounded-xl overflow-hidden bg-white border border-neutral-200 grid grid-cols-1 md:grid-cols-12 items-center"
             >
-              View All Items
-            </button>
+              <div className="md:col-span-7 p-4 sm:p-7 flex flex-col gap-2.5 sm:gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-yellow text-neutral-900 text-[11px] font-bold uppercase tracking-wide">
+                    <Icon name="bolt" filled className="text-[13px]" />
+                    10-Min Delivery · Dhule
+                  </span>
+                  <span className="text-[12px] font-medium text-neutral-500">
+                    PIN codes 424001 & 424002 · Free delivery above ₹199
+                  </span>
+                </div>
+                <h1 className="font-headline text-[24px] sm:text-[32px] leading-tight text-neutral-900">
+                  Fresh Farm Produce & Daily Staples
+                </h1>
+                <p className="text-[13.5px] sm:text-[15px] text-neutral-600 max-w-xl">
+                  Handpicked vegetables, chilled Amul dairy, and pantry essentials delivered across Dhule from Sudhir Super Shop.
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <a
+                    href="#catalog-grid"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-green hover:bg-light-primary text-white text-[13.5px] font-semibold transition-colors"
+                  >
+                    Shop Now
+                    <Icon name="arrow_forward" className="text-[16px]" />
+                  </a>
+                  <Link
+                    to={user ? '/account' : '/login'}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-neutral-200 hover:border-brand-green text-neutral-800 text-[13px] font-medium transition-colors"
+                  >
+                    {user ? `${user.name} · Wallet ₹${user.walletBalance}` : 'Sign in / Register'}
+                  </Link>
+                </div>
+              </div>
+              <div className="md:col-span-5 h-40 sm:h-52 md:h-64 bg-neutral-100">
+                <img
+                  src="/assets/hero-groceries.jpg"
+                  alt="Fresh Indian vegetables and Alphonso mangoes"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </section>
+
+        {/* Category Strip */}
+        <section aria-label="Categories" className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between">
+            <h2 className="font-title text-[16px] sm:text-[18px] font-semibold text-neutral-900">
+              Shop by Category
+            </h2>
+            {activeCategory !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setActiveCategory('all')}
+                className="text-[13px] font-semibold text-brand-green hover:underline"
+              >
+                Show All
+              </button>
+            )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
             {categories.map((cat) => {
               const selected = activeCategory === cat.slug;
               return (
@@ -167,18 +134,22 @@ export function CustomerHomePage() {
                   key={cat.id}
                   type="button"
                   onClick={() => setActiveCategory(selected ? 'all' : cat.slug)}
-                  className={`rounded-md bg-light-surface border p-3 lg:p-4 transition-colors duration-state-change flex items-center gap-3 text-left ${
-                    selected ? 'border-2 border-brand-green bg-brand-green-soft/40' : 'border-light-outline-variant hover:border-brand-green'
+                  className={`rounded-lg bg-white p-2.5 sm:p-3 flex items-center gap-3 text-left border transition-colors ${
+                    selected
+                      ? 'border-brand-green ring-1 ring-brand-green bg-green-50/40'
+                      : 'border-neutral-200 hover:border-neutral-300'
                   }`}
                 >
                   <img
                     src={cat.image_url}
                     alt={cat.name}
-                    className="w-12 h-12 lg:w-16 lg:h-16 rounded object-cover shrink-0"
+                    className="w-11 h-11 sm:w-14 sm:h-14 rounded-md object-cover bg-neutral-100 shrink-0"
                   />
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <h3 className="font-title text-title-md text-light-on-surface truncate">{cat.name}</h3>
-                    <p className="font-label text-label-sm text-light-on-surface-variant truncate">
+                  <div className="min-w-0">
+                    <h3 className="text-[13px] sm:text-[14px] font-semibold text-neutral-900 truncate">
+                      {cat.name}
+                    </h3>
+                    <p className="text-[11px] sm:text-[12px] text-neutral-500 truncate">
                       {cat.subtitle}
                     </p>
                   </div>
@@ -188,47 +159,48 @@ export function CustomerHomePage() {
           </div>
         </section>
 
-        {/* Grocery Product Grid */}
-        <section id="catalog-grid" aria-label="Grocery products" className="flex flex-col gap-gutter-md">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <h2 className="font-headline text-headline-lg text-light-on-surface">
-                Daily Indian Essentials
-              </h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-brand-yellow-soft text-on-brand-yellow-soft font-label text-label-sm whitespace-nowrap">
+        {/* Product Grid & Toolbar */}
+        <section id="catalog-grid" aria-label="Grocery catalog" className="scroll-mt-36 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-baseline gap-2">
+              <h2 className="font-title text-[16px] sm:text-[18px] font-semibold text-neutral-900">
                 {activeCategoryName}
+              </h2>
+              <span className="text-[12px] text-neutral-500 tabular-nums">
+                ({filteredProducts.length} items)
               </span>
             </div>
 
-            {/* Filters */}
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface font-label text-label-md cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-neutral-200 bg-white text-[12px] font-medium text-neutral-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={inStockOnly}
                   onChange={(e) => setInStockOnly(e.target.checked)}
                   className="rounded text-brand-green focus:ring-brand-green"
                 />
-                <span>In-Stock Only</span>
+                <span>In stock</span>
               </label>
+
               <select
                 value={maxPrice}
                 onChange={(e) => setMaxPrice(e.target.value)}
-                aria-label="Filter by max price"
-                className="rounded border border-light-outline-variant bg-light-surface px-2.5 py-1.5 font-label text-label-md"
+                aria-label="Max price"
+                className="rounded-md border border-neutral-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-neutral-700"
               >
-                <option value="">Any Price</option>
+                <option value="">All Prices</option>
                 <option value="50">Under ₹50</option>
                 <option value="150">Under ₹150</option>
                 <option value="300">Under ₹300</option>
               </select>
+
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
                 aria-label="Sort products"
-                className="rounded border border-light-outline-variant bg-light-surface px-2.5 py-1.5 font-label text-label-md"
+                className="rounded-md border border-neutral-200 bg-white px-2.5 py-1.5 text-[12px] font-medium text-neutral-700"
               >
-                <option value="default">Featured</option>
+                <option value="default">Sort: Featured</option>
                 <option value="price_asc">Price: Low to High</option>
                 <option value="price_desc">Price: High to Low</option>
                 <option value="discount">Highest Discount</option>
@@ -237,9 +209,8 @@ export function CustomerHomePage() {
           </div>
 
           {filteredProducts.length === 0 ? (
-            <div className="rounded-md bg-light-surface border border-light-outline-variant p-10 text-center">
-              <Icon name="search_off" className="text-[40px] text-light-outline mb-2" />
-              <p className="font-title text-title-md text-light-on-surface">No products match your filter</p>
+            <div className="rounded-lg bg-white border border-neutral-200 p-10 text-center">
+              <p className="text-[15px] font-semibold text-neutral-800">No matching groceries found</p>
               <button
                 type="button"
                 onClick={() => {
@@ -247,13 +218,13 @@ export function CustomerHomePage() {
                   setInStockOnly(false);
                   setMaxPrice('');
                 }}
-                className="mt-3 px-4 py-2 rounded bg-brand-green text-white font-label text-label-md"
+                className="mt-3 px-4 py-2 rounded-md bg-brand-green text-white text-[13px] font-semibold"
               >
                 Reset Filters
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-gutter-md items-stretch">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3.5 items-stretch">
               {filteredProducts.map((p) => {
                 const qty = cartQtyMap[p.id] || 0;
                 const wished = wishlistIds.includes(p.id);
@@ -262,112 +233,119 @@ export function CustomerHomePage() {
                 return (
                   <article
                     key={p.id}
-                    className={`h-full rounded-md bg-light-surface border border-light-outline-variant p-3 transition-colors duration-state-change flex flex-col justify-between gap-2.5 ${
-                      unavailable ? 'opacity-75' : 'hover:border-brand-green'
+                    className={`h-full rounded-lg bg-white border border-neutral-200 p-2.5 sm:p-3 flex flex-col justify-between gap-2 transition-colors ${
+                      unavailable ? 'opacity-70' : 'hover:border-neutral-300'
                     }`}
                   >
-                    <div className="flex flex-col gap-2">
-                      <div className="relative rounded bg-light-surface-container-low p-2 flex items-center justify-center">
-                        {(p.badgeText || p.discountPct > 0) && (
-                          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-sm bg-brand-yellow text-on-brand-yellow font-label text-[10px]">
-                            {p.badgeText || `${p.discountPct}% OFF`}
+                    <div className="flex flex-col gap-1.5">
+                      {/* Image Stage */}
+                      <div className="relative aspect-square rounded-md bg-[#F8F9FA] p-2 flex items-center justify-center overflow-hidden">
+                        {p.discountPct > 0 && (
+                          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-brand-green text-white text-[10px] font-bold">
+                            {p.discountPct}% OFF
                           </span>
                         )}
                         <button
                           type="button"
                           onClick={() => toggleWishlist(p.id)}
-                          aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-                          className={`absolute top-1.5 right-1.5 w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
-                            wished
-                              ? 'bg-light-error-container text-light-error'
-                              : 'bg-white/80 text-light-outline hover:text-light-error'
+                          aria-label={wished ? 'Remove from wishlist' : 'Save to wishlist'}
+                          className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full flex items-center justify-center bg-white/90 border border-neutral-200 ${
+                            wished ? 'text-red-500' : 'text-neutral-400 hover:text-red-500'
                           }`}
                         >
-                          <Icon name="favorite" filled={wished} className="text-[16px]" />
+                          <Icon name="favorite" filled={wished} className="text-[14px]" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setSelectedProduct(p)}
-                          className="focus:outline-none"
+                          className="w-full h-full flex items-center justify-center focus:outline-none"
                         >
                           <img
                             src={p.imageUrl}
                             alt={p.name}
-                            className="w-28 h-28 object-contain"
+                            className="w-full h-full object-contain"
                           />
                         </button>
                       </div>
 
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="inline-flex items-center gap-1 w-fit px-1.5 py-0.5 rounded-sm bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">
-                          <Icon name="schedule" className="text-[12px] text-brand-green" />
-                          <span>10 MINS</span>
+                      {/* Delivery + Low Stock */}
+                      <div className="flex items-center justify-between gap-1 pt-0.5">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700 text-[10px] font-semibold">
+                          <Icon name="schedule" className="text-[11px] text-brand-green" />
+                          10 MINS
                         </span>
                         {p.isLowStock && p.isAvailable && (
-                          <span className="font-label text-[10px] text-warning">
-                            Only {p.stockQty} left
+                          <span className="text-[10px] font-semibold text-amber-700">
+                            {p.stockQty} left
                           </span>
                         )}
                       </div>
 
+                      {/* Title & Pack Size */}
                       <button
                         type="button"
                         onClick={() => setSelectedProduct(p)}
                         className="text-left focus:outline-none"
                       >
-                        <h3 className="font-title text-title-md text-light-on-surface line-clamp-2 hover:text-brand-green">
+                        <h3 className="text-[13px] font-semibold text-neutral-900 leading-snug line-clamp-2 min-h-[36px] hover:text-brand-green">
                           {p.name}
                         </h3>
                       </button>
-                      <p className="font-label text-label-md text-light-on-surface-variant">
-                        {p.packSize}
-                      </p>
+                      <p className="text-[12px] text-neutral-500">{p.packSize}</p>
                     </div>
 
-                    <footer className="flex items-center justify-between gap-2 pt-1">
-                      <div className="flex flex-col">
-                        <span className="font-title text-title-md text-light-on-surface tabular-nums">
-                          ₹{p.sellingPrice}
-                        </span>
-                        {p.mrp > p.sellingPrice && (
-                          <span className="font-label text-label-sm text-light-on-surface-variant line-through tabular-nums">
-                            ₹{p.mrp}
+                    {/* Price & ADD / Stepper */}
+                    <footer className="flex items-end justify-between gap-1.5 pt-1">
+                      <div className="flex flex-col leading-tight min-w-0">
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span className="text-[14px] font-bold text-neutral-900 tabular-nums">
+                            ₹{p.sellingPrice}
+                          </span>
+                          {(p.strikePrice || p.mrp > p.sellingPrice) && (
+                            <span className="text-[11px] text-neutral-400 line-through tabular-nums">
+                              ₹{p.strikePrice || p.mrp}
+                            </span>
+                          )}
+                        </div>
+                        {p.unitSavings > 0 && (
+                          <span className="text-[10.5px] font-semibold text-brand-green tabular-nums truncate">
+                            You Save ₹{p.unitSavings}
                           </span>
                         )}
                       </div>
 
                       {unavailable ? (
-                        <span className="px-2 py-1 rounded bg-light-surface-container-high text-light-on-surface-variant font-label text-[11px]">
-                          {p.isExpired ? 'EXPIRED' : 'OUT OF STOCK'}
+                        <span className="px-2 py-1 rounded bg-neutral-100 text-neutral-500 text-[10px] font-semibold">
+                          {p.isExpired ? 'Expired' : 'Sold Out'}
                         </span>
                       ) : qty <= 0 ? (
                         <button
                           type="button"
                           onClick={() => addToCart(p.id, 1)}
-                          className="px-3.5 py-1.5 rounded border border-brand-green bg-light-surface text-brand-green font-label text-label-md hover:bg-brand-green hover:text-on-brand-green transition-colors"
+                          className="px-3.5 py-1.5 rounded-md border border-brand-green bg-green-50/40 text-brand-green text-[12px] font-bold hover:bg-brand-green hover:text-white transition-colors"
                         >
                           ADD
                         </button>
                       ) : (
-                        <div className="inline-flex items-center rounded bg-brand-green text-on-brand-green overflow-hidden">
+                        <div className="inline-flex items-center rounded-md bg-brand-green text-white h-8 overflow-hidden">
                           <button
                             type="button"
                             aria-label="Decrease quantity"
                             onClick={() => updateCartQty(p.id, qty - 1)}
-                            className="w-7 h-7 flex items-center justify-center hover:bg-light-primary"
+                            className="w-7 h-full flex items-center justify-center hover:bg-light-primary"
                           >
-                            <Icon name="remove" className="text-[15px]" />
+                            <Icon name="remove" className="text-[14px]" />
                           </button>
-                          <span className="w-6 text-center font-label text-label-md tabular-nums">
+                          <span className="w-5 text-center text-[12px] font-bold tabular-nums">
                             {qty}
                           </span>
                           <button
                             type="button"
                             aria-label="Increase quantity"
                             onClick={() => updateCartQty(p.id, qty + 1)}
-                            className="w-7 h-7 flex items-center justify-center hover:bg-light-primary"
+                            className="w-7 h-full flex items-center justify-center hover:bg-light-primary"
                           >
-                            <Icon name="add" className="text-[15px]" />
+                            <Icon name="add" className="text-[14px]" />
                           </button>
                         </div>
                       )}
@@ -380,29 +358,29 @@ export function CustomerHomePage() {
         </section>
       </main>
 
-      {/* Product Detail & Return Policy Modal */}
+      {/* Product Detail Modal */}
       {selectedProduct && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/45 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setSelectedProduct(null)}
         >
           <div
-            className="bg-light-surface rounded-lg max-w-lg w-full p-6 border border-light-outline-variant shadow-xl"
+            className="bg-white rounded-t-2xl sm:rounded-xl max-w-lg w-full p-5 border border-neutral-200 shadow-xl max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 mb-4">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3.5">
                 <img
                   src={selectedProduct.imageUrl}
                   alt={selectedProduct.name}
-                  className="w-20 h-20 rounded bg-light-surface-container-low p-1.5 object-contain border border-light-outline-variant"
+                  className="w-20 h-20 rounded-lg bg-[#F8F9FA] p-1.5 object-contain border border-neutral-200 shrink-0"
                 />
                 <div>
-                  <span className="font-mono text-[11px] text-light-outline">{selectedProduct.sku}</span>
-                  <h3 className="font-headline text-headline-md text-light-on-surface">
+                  <span className="font-mono text-[11px] text-neutral-400">{selectedProduct.sku}</span>
+                  <h3 className="font-title text-[18px] font-semibold text-neutral-900">
                     {selectedProduct.name}
                   </h3>
-                  <p className="font-label text-label-md text-light-on-surface-variant">
+                  <p className="text-[13px] text-neutral-500">
                     {selectedProduct.packSize} · {selectedProduct.categoryName}
                   </p>
                 </div>
@@ -410,63 +388,64 @@ export function CustomerHomePage() {
               <button
                 type="button"
                 onClick={() => setSelectedProduct(null)}
-                className="p-1.5 rounded hover:bg-light-surface-container"
+                className="p-1.5 rounded-full hover:bg-neutral-100"
               >
                 <Icon name="close" className="text-[20px]" />
               </button>
             </div>
 
-            <p className="font-body text-body-md text-light-on-surface-variant mb-4">
-              {selectedProduct.description || 'Fresh quality-checked grocery item from Sudhir Super Shop.'}
+            <p className="text-[13.5px] text-neutral-600 mb-4">
+              {selectedProduct.description || 'Quality-checked daily grocery essential from Sudhir Super Shop.'}
             </p>
 
-            <div className="grid grid-cols-2 gap-3 mb-4 text-body-md">
-              <div className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant">
-                <div className="font-label text-label-sm text-light-on-surface-variant">Price</div>
-                <div className="font-headline text-headline-md text-light-on-surface tabular-nums">
-                  ₹{selectedProduct.sellingPrice}{' '}
-                  {selectedProduct.mrp > selectedProduct.sellingPrice && (
-                    <span className="text-body-md line-through text-light-outline">
-                      ₹{selectedProduct.mrp}
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <div className="p-3 rounded-lg bg-neutral-50 border border-neutral-200">
+                <div className="text-[11px] font-semibold text-neutral-500 uppercase">Price</div>
+                <div className="text-[18px] font-bold text-neutral-900 tabular-nums mt-0.5 flex flex-wrap items-baseline gap-2">
+                  <span>₹{selectedProduct.sellingPrice}</span>
+                  {(selectedProduct.strikePrice || selectedProduct.mrp > selectedProduct.sellingPrice) && (
+                    <span className="text-[13px] font-normal line-through text-neutral-400">
+                      ₹{selectedProduct.strikePrice || selectedProduct.mrp}
                     </span>
                   )}
                 </div>
+                {selectedProduct.unitSavings > 0 && (
+                  <div className="text-[11.5px] font-semibold text-brand-green mt-0.5">
+                    {selectedProduct.discountPct}% OFF · You Save ₹{selectedProduct.unitSavings}
+                  </div>
+                )}
               </div>
-              <div className="p-3 rounded bg-light-surface-container-low border border-light-outline-variant">
-                <div className="font-label text-label-sm text-light-on-surface-variant">Availability & Expiry</div>
-                <div className="font-title text-title-md text-light-on-surface">
-                  {selectedProduct.isAvailable ? `${selectedProduct.stockQty} in stock` : 'Unavailable'}
+              <div className="p-3 rounded-lg bg-neutral-50 border border-neutral-200">
+                <div className="text-[11px] font-semibold text-neutral-500 uppercase">Stock & Expiry</div>
+                <div className="text-[14px] font-semibold text-neutral-900 mt-0.5">
+                  {selectedProduct.isAvailable ? `${selectedProduct.stockQty} available` : 'Unavailable'}
                 </div>
                 {selectedProduct.expiryDate && (
-                  <div className="font-mono text-[11px] text-light-on-surface-variant">
+                  <div className="font-mono text-[11px] text-neutral-500">
                     Exp: {selectedProduct.expiryDate}
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="p-3 rounded bg-brand-yellow-soft border border-brand-yellow mb-4">
-              <div className="font-title text-label-lg text-on-brand-yellow-soft mb-1">
-                Return & Exchange Policy
-              </div>
-              <div className="flex flex-wrap gap-2 mb-1.5">
-                <span className="px-2 py-0.5 rounded-full bg-white text-light-on-surface font-label text-label-sm">
+            <div className="p-3 rounded-lg bg-neutral-50 border border-neutral-200 mb-4">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <span className="text-[12px] font-semibold text-neutral-800">Return & Exchange Policy:</span>
+                <span className="px-2 py-0.5 rounded bg-white border border-neutral-200 text-[11px] font-medium">
                   {selectedProduct.isRefundable ? 'Refundable' : 'Non-Refundable'}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-white text-light-on-surface font-label text-label-sm">
-                  {selectedProduct.isExchangeable ? 'Exchange Eligible' : 'No Exchange'}
+                <span className="px-2 py-0.5 rounded bg-white border border-neutral-200 text-[11px] font-medium">
+                  {selectedProduct.isExchangeable ? 'Exchangeable' : 'No Exchange'}
                 </span>
               </div>
-              <p className="font-body text-label-md text-on-brand-yellow-soft">
-                {selectedProduct.returnPolicyText}
-              </p>
+              <p className="text-[12px] text-neutral-600">{selectedProduct.returnPolicyText}</p>
             </div>
 
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setSelectedProduct(null)}
-                className="px-4 py-2 rounded border border-light-outline-variant font-label text-label-md"
+                className="px-4 py-2 rounded-lg border border-neutral-200 text-[13px] font-medium"
               >
                 Close
               </button>
@@ -477,9 +456,9 @@ export function CustomerHomePage() {
                     await addToCart(selectedProduct.id, 1);
                     setSelectedProduct(null);
                   }}
-                  className="px-5 py-2 rounded bg-brand-green text-white font-label text-label-lg"
+                  className="px-5 py-2 rounded-lg bg-brand-green text-white text-[13px] font-semibold"
                 >
-                  Add to Basket · ₹{selectedProduct.sellingPrice}
+                  Add to Cart · ₹{selectedProduct.sellingPrice}
                 </button>
               )}
             </div>
@@ -487,23 +466,23 @@ export function CustomerHomePage() {
         </div>
       )}
 
-      {/* Shared Footer */}
-      <footer className="bg-light-surface border-t border-light-outline-variant mt-auto">
-        <div className="max-w-7xl mx-auto px-gutter-lg py-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <img src="/assets/logo.png" alt="Sudhir Super Shop" className="w-8 h-8 rounded-full object-cover" />
-            <span className="font-body text-body-md text-light-on-surface-variant">
-              Sudhir Super Shop · Fresh groceries delivered in 10 minutes across Bengaluru.
-            </span>
+      <footer className="hidden lg:block bg-white border-t border-neutral-200 mt-auto">
+        <div className="max-w-7xl mx-auto px-6 py-5 flex items-center justify-between text-[13px] text-neutral-600">
+          <div className="flex items-center gap-2.5">
+            <img src="/assets/logo.png" alt="Sudhir Super Shop" className="w-7 h-7 rounded-md object-cover" />
+            <span>Sudhir Super Shop · Express delivery in Dhule (424001 & 424002).</span>
           </div>
-          <div className="flex items-center gap-6 font-label text-label-md text-light-on-surface-variant">
+          <div className="flex items-center gap-5 font-medium">
             <Link to="/" className="hover:text-brand-green">Catalog</Link>
-            <Link to="/checkout" className="hover:text-brand-green">Cart</Link>
-            <Link to="/track" className="hover:text-brand-green">Live Tracking</Link>
+            <Link to="/checkout" className="hover:text-brand-green">Checkout</Link>
+            <Link to="/track" className="hover:text-brand-green">Orders & Tracking</Link>
+            <Link to="/notifications" className="hover:text-brand-green">Notifications</Link>
             <Link to="/account" className="hover:text-brand-green">Account</Link>
           </div>
         </div>
       </footer>
-    </div>
+        </div>
+      )}
+    </CustomerNavbar>
   );
 }

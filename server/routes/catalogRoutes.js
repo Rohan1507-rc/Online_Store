@@ -2,6 +2,7 @@ import express from 'express';
 import {
   getDb,
   applyDueScheduledPrices,
+  computeProductPricing,
   isProductExpired,
   isProductAvailableForPurchase,
 } from '../db.js';
@@ -11,27 +12,53 @@ const router = express.Router();
 export function formatProduct(row) {
   const expired = isProductExpired(row);
   const available = isProductAvailableForPurchase(row);
-  const discountPct =
-    row.mrp > row.selling_price && row.mrp > 0
-      ? Math.round(((row.mrp - row.selling_price) / row.mrp) * 100)
+  const pricing = computeProductPricing(row);
+  const purchasePrice = Number(row.purchase_price || 0);
+  const profitAmount = purchasePrice > 0 ? Number((pricing.finalPrice - purchasePrice).toFixed(2)) : 0;
+  const profitMarginPct =
+    purchasePrice > 0 && pricing.finalPrice > 0
+      ? Number((((pricing.finalPrice - purchasePrice) / pricing.finalPrice) * 100).toFixed(1))
       : 0;
   return {
     id: row.id,
     sku: row.sku,
+    barcode: row.barcode || '',
     name: row.name,
+    brandName: row.brand_name || '',
     slug: row.slug,
     categoryId: row.category_id,
     categorySlug: row.category_slug,
     categoryName: row.category_name,
     packSize: row.pack_size,
+    unit: row.unit || 'piece',
     description: row.description,
     imageUrl: row.image_url,
     badgeText: row.badge_text,
-    mrp: Number(row.mrp),
-    sellingPrice: Number(row.selling_price),
-    discountPct,
+    purchasePrice,
+    mrp: pricing.mrp,
+    baseSellingPrice: pricing.baseSellingPrice,
+    sellingPrice: pricing.finalPrice,
+    finalPrice: pricing.finalPrice,
+    strikePrice: pricing.strikePrice,
+    discountPct: pricing.discountPct,
+    promoDiscountPct: pricing.promoDiscountPct,
+    promoDiscountAmount: pricing.promoDiscountAmount,
+    activeDiscountAmount: pricing.activeDiscountAmount,
+    unitSavings: pricing.unitSavings,
+    promoSavings: pricing.promoSavings,
+    discountStartAt: pricing.discountStartAt,
+    discountEndAt: pricing.discountEndAt,
+    discountActive: pricing.discountActive,
+    discountEffectiveActive: pricing.discountEffectiveActive,
+    discountStatusLabel: pricing.discountStatusLabel,
+    discountUpdatedByName: row.discount_updated_by_name || '',
+    discountUpdatedAt: row.discount_updated_at || '',
+    profitAmount,
+    profitMarginPct,
     stockQty: Number(row.stock_qty),
     lowStockThreshold: Number(row.low_stock_threshold),
+    maxStockLevel: Number(row.max_stock_level || 100),
+    supplierName: row.supplier_name || '',
     isInStock: Number(row.is_in_stock) === 1,
     isActive: Number(row.is_active) === 1,
     mfgDate: row.mfg_date,

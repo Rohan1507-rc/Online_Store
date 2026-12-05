@@ -2,9 +2,9 @@ import express from 'express';
 import { getDb, logAudit } from '../db.js';
 import {
   ROLES,
-  ROLE_LABELS,
   DEFAULT_ROLE_PERMISSIONS,
   ALL_PERMISSIONS,
+  PERMISSION_CATALOG,
   hashPassword,
   sanitizeUser,
   requireRole,
@@ -14,15 +14,20 @@ const router = express.Router();
 
 router.use(requireRole(ROLES.OWNER_ADMIN));
 
-// Role metadata
+// Role metadata (database-backed system + custom roles)
 router.get('/roles', (req, res) => {
+  const db = getDb();
+  const rows = db.prepare(`SELECT * FROM roles ORDER BY is_system DESC, name ASC`).all();
   return res.json({
-    roles: Object.entries(ROLE_LABELS).map(([key, label]) => ({
-      role: key,
-      label,
-      defaultPermissions: DEFAULT_ROLE_PERMISSIONS[key] || [],
+    roles: rows.map((r) => ({
+      role: r.slug,
+      label: r.name,
+      description: r.description,
+      isSystem: Number(r.is_system) === 1,
+      defaultPermissions: JSON.parse(r.permissions_json || '[]'),
     })),
     allPermissions: ALL_PERMISSIONS,
+    permissionCatalog: PERMISSION_CATALOG,
   });
 });
 
@@ -30,7 +35,127 @@ router.get('/roles', (req, res) => {
 router.get('/users', (req, res) => {
   const db = getDb();
   const rows = db.prepare(`SELECT * FROM users ORDER BY id ASC`).all();
-  return res.json({ users: rows.map(sanitizeUser) });
+  return res.json({ users: rows.map((r) => sanitizeUser(r, db)) });
+});
+
+// Owner HR Account Management
+router.get('/hr', (req, res) => {
+  const db = getDb();
+  const rows = db
+    .prepare(`SELECT * FROM users WHERE role = 'hr' ORDER BY id DESC`)
+    .all();
+  return res.json({ hrAccounts: rows.map((r) => sanitizeUser(r, db)) });
+});
+
+router.post('/hr', (req, res) => {
+  const { name, email, phone, address = '', password, canCreateHr = false } = req.body || {};
+  if (!name || !email || !phone || !password) {
+    return res.status(400).json({ error: 'Name, email, phone, and password are required.' });
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  }
+  const db = getDb();
+  const exists = db.prepare(`SELECT id FROM users WHERE LOWER(email) = LOWER(?)`).get(String(email).trim());
+  if (exists) {
+    return res.status(409).json({ error: 'An account with this email already exists.' });
+  }
+
+  const roleRow = db.prepare(`SELECT * FROM roles WHERE slug = 'hr'`).get();
+  const perms = roleRow ? JSON.parse(roleRow.permissions_json || '[]') : DEFAULT_ROLE_PERMISSIONS.hr;
+
+  const info = db
+    .prepare(
+      `INSERT INTO users (
+        name, email, phone, address, password_hash, role, permissions_json,
+        is_active, can_create_hr, created_by, membership_tier
+      ) VALUES (?, ?, ?, ?, ?, 'hr', ?, 1, ?, ?, 'HR')`
+    )
+    .run(
+      String(name).trim(),
+      String(email).trim().toLowerCase(),
+      String(phone).trim(),
+      String(address).trim(),
+      hashPassword(String(password)),
+      JSON.stringify(perms),
+      canCreateHr ? 1 : 0,
+      req.user.id
+    );
+
+  const created = sanitizeUser(db.prepare(`SELECT * FROM users WHERE id = ?`).get(info.lastInsertRowid), db);
+  logAudit(db, {
+    actorId: req.user.id,
+    actorName: req.user.name,
+    actorRole: req.user.role,
+    action: 'HR_ACCOUNT_CREATED',
+    entityType: 'user',
+    entityId: created.id,
+    details: { email: created.email, canCreateHr: created.canCreateHr },
+  });
+
+  return res.status(201).json({ hrAccount: created });
+});
+
+router.patch('/hr/:id', (req, res) => {
+  const uid = Number(req.params.id);
+  const db = getDb();
+  const target = db.prepare(`SELECT * FROM users WHERE id = ? AND role = 'hr'`).get(uid);
+  if (!target) return res.status(404).json({ error: 'HR account not found.' });
+
+  const { isActive, canCreateHr, revoke = false } = req.body || {};
+
+  if (revoke) {
+    db.prepare(
+      `UPDATE users SET is_active = 0, can_create_hr = 0, permissions_json = '[]', updated_at = datetime('now') WHERE id = ?`
+    ).run(uid);
+    db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(uid);
+    logAudit(db, {
+      actorId: req.user.id,
+      actorName: req.user.name,
+      actorRole: req.user.role,
+      action: 'HR_STATUS_CHANGED',
+      entityType: 'user',
+      entityId: uid,
+      details: { email: target.email, revoked: true },
+    });
+    return res.json({ hrAccount: sanitizeUser(db.prepare(`SELECT * FROM users WHERE id = ?`).get(uid), db) });
+  }
+
+  const nextActive = isActive !== undefined ? (isActive ? 1 : 0) : target.is_active;
+  const nextCanCreate = canCreateHr !== undefined ? (canCreateHr ? 1 : 0) : target.can_create_hr;
+
+  db.prepare(
+    `UPDATE users SET is_active = ?, can_create_hr = ?, updated_at = datetime('now') WHERE id = ?`
+  ).run(nextActive, nextCanCreate, uid);
+
+  if (nextActive === 0) {
+    db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(uid);
+  }
+
+  if (nextActive !== target.is_active) {
+    logAudit(db, {
+      actorId: req.user.id,
+      actorName: req.user.name,
+      actorRole: req.user.role,
+      action: 'HR_STATUS_CHANGED',
+      entityType: 'user',
+      entityId: uid,
+      details: { email: target.email, isActive: nextActive === 1 },
+    });
+  }
+  if (nextCanCreate !== target.can_create_hr) {
+    logAudit(db, {
+      actorId: req.user.id,
+      actorName: req.user.name,
+      actorRole: req.user.role,
+      action: 'HR_AUTHORIZATION_UPDATED',
+      entityType: 'user',
+      entityId: uid,
+      details: { email: target.email, canCreateHr: nextCanCreate === 1 },
+    });
+  }
+
+  return res.json({ hrAccount: sanitizeUser(db.prepare(`SELECT * FROM users WHERE id = ?`).get(uid), db) });
 });
 
 // Create employee / user account
@@ -39,10 +164,11 @@ router.post('/users', (req, res) => {
   if (!name || !email || !phone || !password || !role) {
     return res.status(400).json({ error: 'Name, email, phone, password, and role are required.' });
   }
-  if (!Object.values(ROLES).includes(role)) {
+  const db = getDb();
+  const roleRow = db.prepare(`SELECT * FROM roles WHERE slug = ?`).get(String(role));
+  if (!roleRow) {
     return res.status(400).json({ error: 'Invalid role.' });
   }
-  const db = getDb();
   const exists = db.prepare(`SELECT id FROM users WHERE LOWER(email) = LOWER(?)`).get(String(email).trim());
   if (exists) {
     return res.status(409).json({ error: 'Email already in use.' });
@@ -50,24 +176,25 @@ router.post('/users', (req, res) => {
 
   const perms = Array.isArray(permissions) && permissions.length > 0
     ? permissions
-    : DEFAULT_ROLE_PERMISSIONS[role] || [];
+    : JSON.parse(roleRow.permissions_json || '[]');
 
   const info = db
     .prepare(
-      `INSERT INTO users (name, email, phone, password_hash, role, permissions_json, is_active, membership_tier)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+      `INSERT INTO users (name, email, phone, password_hash, role, permissions_json, is_active, created_by, membership_tier)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`
     )
     .run(
       String(name).trim(),
       String(email).trim().toLowerCase(),
       String(phone).trim(),
       hashPassword(String(password)),
-      role,
+      roleRow.slug,
       JSON.stringify(perms),
+      req.user.id,
       role === 'customer' ? 'Standard' : 'Staff'
     );
 
-  const created = sanitizeUser(db.prepare(`SELECT * FROM users WHERE id = ?`).get(info.lastInsertRowid));
+  const created = sanitizeUser(db.prepare(`SELECT * FROM users WHERE id = ?`).get(info.lastInsertRowid), db);
   logAudit(db, {
     actorId: req.user.id,
     actorName: req.user.name,
@@ -92,12 +219,19 @@ router.patch('/users/:id', (req, res) => {
     return res.status(400).json({ error: 'You cannot deactivate your own Owner/Admin account.' });
   }
 
-  const nextRole = req.body?.role && Object.values(ROLES).includes(req.body.role) ? req.body.role : target.role;
+  let nextRole = target.role;
+  let roleDefaultPerms = null;
+  if (req.body?.role) {
+    const roleRow = db.prepare(`SELECT * FROM roles WHERE slug = ?`).get(String(req.body.role));
+    if (!roleRow) return res.status(400).json({ error: 'Invalid role.' });
+    nextRole = roleRow.slug;
+    roleDefaultPerms = JSON.parse(roleRow.permissions_json || '[]');
+  }
   let nextPerms = target.permissions_json;
   if (Array.isArray(req.body?.permissions)) {
     nextPerms = JSON.stringify(req.body.permissions);
-  } else if (req.body?.role && req.body.role !== target.role) {
-    nextPerms = JSON.stringify(DEFAULT_ROLE_PERMISSIONS[nextRole] || []);
+  } else if (roleDefaultPerms && nextRole !== target.role) {
+    nextPerms = JSON.stringify(roleDefaultPerms);
   }
   const nextActive = req.body?.isActive !== undefined ? (req.body.isActive ? 1 : 0) : target.is_active;
   const nextName = req.body?.name ? String(req.body.name).trim() : target.name;
@@ -117,13 +251,13 @@ router.patch('/users/:id', (req, res) => {
     actorId: req.user.id,
     actorName: req.user.name,
     actorRole: req.user.role,
-    action: 'USER_UPDATED',
+    action: 'PERMISSION_UPDATED',
     entityType: 'user',
     entityId: uid,
-    details: { role: nextRole, isActive: nextActive === 1 },
+    details: { role: nextRole, isActive: nextActive === 1, permissions: JSON.parse(nextPerms || '[]') },
   });
 
-  return res.json({ user: sanitizeUser(db.prepare(`SELECT * FROM users WHERE id = ?`).get(uid)) });
+  return res.json({ user: sanitizeUser(db.prepare(`SELECT * FROM users WHERE id = ?`).get(uid), db) });
 });
 
 // Business Analytics (12 required metrics + graphs + date filters + comparisons)

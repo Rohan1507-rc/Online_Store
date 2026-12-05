@@ -2,6 +2,7 @@ import express from 'express';
 import {
   getDb,
   applyDueScheduledPrices,
+  computeProductPricing,
   isProductExpired,
   isProductAvailableForPurchase,
 } from '../db.js';
@@ -29,6 +30,8 @@ export function buildCartPayload(db, userId) {
   const priceChanges = [];
   const stockIssues = [];
   let subtotal = 0;
+  let totalSavings = 0;
+  let totalMrpSavings = 0;
   let totalItems = 0;
 
   for (const row of rows) {
@@ -67,7 +70,11 @@ export function buildCartPayload(db, userId) {
     }
 
     const lineTotal = Number((livePrice * qty).toFixed(2));
+    const linePromoSavings = Number(((product.promoSavings || 0) * qty).toFixed(2));
+    const lineMrpSavings = Number((Math.max(0, product.mrp - livePrice) * qty).toFixed(2));
     subtotal += lineTotal;
+    totalSavings += linePromoSavings;
+    totalMrpSavings += lineMrpSavings;
     totalItems += qty;
 
     items.push({
@@ -78,6 +85,8 @@ export function buildCartPayload(db, userId) {
       livePrice,
       priceChanged,
       lineTotal,
+      linePromoSavings,
+      lineMrpSavings,
       issue,
       product,
     });
@@ -90,6 +99,8 @@ export function buildCartPayload(db, userId) {
     items,
     totalItems,
     subtotal: Number(subtotal.toFixed(2)),
+    totalSavings: Number(totalSavings.toFixed(2)),
+    totalMrpSavings: Number(totalMrpSavings.toFixed(2)),
     handlingFee,
     grandTotal,
     priceChanges,
@@ -177,6 +188,8 @@ router.post('/cart', requireAuth, (req, res) => {
     });
   }
 
+  const finalCustomerPrice = computeProductPricing(product).finalPrice;
+
   if (existing) {
     db.prepare(
       `UPDATE cart_items SET quantity = ?, updated_at = datetime('now') WHERE id = ?`
@@ -184,7 +197,7 @@ router.post('/cart', requireAuth, (req, res) => {
   } else {
     db.prepare(
       `INSERT INTO cart_items (user_id, product_id, quantity, added_price) VALUES (?, ?, ?, ?)`
-    ).run(req.user.id, pid, newQty, product.selling_price);
+    ).run(req.user.id, pid, newQty, finalCustomerPrice);
   }
 
   db.prepare(`INSERT INTO cart_add_events (user_id, product_id, quantity) VALUES (?, ?, ?)`).run(
@@ -225,6 +238,8 @@ router.patch('/cart/:productId', requireAuth, (req, res) => {
     .prepare(`SELECT * FROM cart_items WHERE user_id = ? AND product_id = ?`)
     .get(req.user.id, pid);
 
+  const finalCustomerPrice = computeProductPricing(product).finalPrice;
+
   if (existing) {
     db.prepare(`UPDATE cart_items SET quantity = ?, updated_at = datetime('now') WHERE id = ?`).run(
       qty,
@@ -233,7 +248,7 @@ router.patch('/cart/:productId', requireAuth, (req, res) => {
   } else {
     db.prepare(
       `INSERT INTO cart_items (user_id, product_id, quantity, added_price) VALUES (?, ?, ?, ?)`
-    ).run(req.user.id, pid, qty, product.selling_price);
+    ).run(req.user.id, pid, qty, finalCustomerPrice);
   }
 
   return res.json(buildCartPayload(db, req.user.id));
@@ -254,7 +269,7 @@ router.post('/cart/confirm-prices', requireAuth, (req, res) => {
 
   const rows = db
     .prepare(
-      `SELECT ci.id, p.selling_price
+      `SELECT ci.id AS cart_item_id, p.*
        FROM cart_items ci
        JOIN products p ON p.id = ci.product_id
        WHERE ci.user_id = ?`
@@ -263,7 +278,7 @@ router.post('/cart/confirm-prices', requireAuth, (req, res) => {
 
   const stmt = db.prepare(`UPDATE cart_items SET added_price = ?, updated_at = datetime('now') WHERE id = ?`);
   for (const r of rows) {
-    stmt.run(r.selling_price, r.id);
+    stmt.run(computeProductPricing(r).finalPrice, r.cart_item_id);
   }
   return res.json(buildCartPayload(db, req.user.id));
 });

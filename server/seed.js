@@ -4,7 +4,38 @@ import {
   createNotification,
   logAudit,
 } from './db.js';
-import { hashPassword, DEFAULT_ROLE_PERMISSIONS } from './auth.js';
+import { hashPassword, DEFAULT_ROLE_PERMISSIONS, ROLE_LABELS } from './auth.js';
+
+export function ensureSystemRoles() {
+  const db = getDb();
+  const descriptions = {
+    customer: 'Online grocery shopper',
+    order_viewer: 'Rush-hour order verification, packing & rider dispatch desk',
+    inventory_manager: 'Product catalogue, stock levels, and expiry management',
+    price_policy_manager: 'Pricing, MRP, schedules, and return policy management',
+    customer_support: 'Complaints and 3-stage return & refund desk',
+    hr: 'Human Resources — employee roles, permissions, and rider management',
+    rider: 'Delivery Rider — assigned order pickup and doorstep delivery',
+    owner_admin: 'Full store ownership, HR provisioning, analytics, and audit control',
+  };
+  const stmt = db.prepare(
+    `INSERT OR IGNORE INTO roles (slug, name, description, permissions_json, is_system)
+     VALUES (?, ?, ?, ?, 1)`
+  );
+  for (const [slug, label] of Object.entries(ROLE_LABELS)) {
+    stmt.run(
+      slug,
+      label,
+      descriptions[slug] || '',
+      JSON.stringify(DEFAULT_ROLE_PERMISSIONS[slug] || [])
+    );
+  }
+  db.prepare(`UPDATE roles SET name = ?, description = ?, permissions_json = ? WHERE slug = 'order_viewer'`).run(
+    ROLE_LABELS.order_viewer,
+    descriptions.order_viewer,
+    JSON.stringify(DEFAULT_ROLE_PERMISSIONS.order_viewer)
+  );
+}
 
 function addDaysIso(days) {
   const d = new Date(Date.now() + days * 86400000);
@@ -12,6 +43,7 @@ function addDaysIso(days) {
 }
 
 export function seedIfEmpty() {
+  ensureSystemRoles();
   const db = getDb();
   const count = db.prepare(`SELECT COUNT(*) AS c FROM users`).get().c;
   if (count > 0) return;
@@ -107,23 +139,23 @@ export function seedIfEmpty() {
     );
     insertAddr.run(
       customerId,
-      'Home · Indiranagar',
-      'Flat 402, Green Park Apts, 12th Main, Indiranagar, Bengaluru',
-      '560038',
+      'Home · Agra Road',
+      'Flat 402, Green Park Apts, Near Sakri Road, Agra Road, Dhule',
+      '424001',
       1
     );
     insertAddr.run(
       customerId,
-      'Work · Koramangala',
-      '3rd Floor, Tech Hub, 80 Feet Rd, Koramangala, Bengaluru',
-      '560034',
+      'Work · Deopur',
+      '3rd Floor, Business Square, Deopur Main Rd, Dhule',
+      '424002',
       0
     );
     insertAddr.run(
       customer2Id,
-      'Home · HSR Layout',
-      'House 18, 27th Main Rd, Sector 1, HSR Layout, Bengaluru',
-      '560102',
+      'Home · Walwadi',
+      'House 18, Vidya Nagari, Deopur, Dhule',
+      '424002',
       1
     );
 
@@ -135,28 +167,28 @@ export function seedIfEmpty() {
       'dairy',
       'Dairy & Bread',
       'Milk, Paneer, Curd',
-      '/assets/dairy-bread-and-eggs.jpg',
+      '/assets/cat-dairy.webp',
       1
     ).lastInsertRowid;
     const catProduce = insertCat.run(
       'produce',
       'Fruits & Veg',
       'Farm Fresh Daily',
-      '/assets/fruits-and-vegetables.jpg',
+      '/assets/cat-produce.webp',
       2
     ).lastInsertRowid;
     const catStaples = insertCat.run(
       'staples',
       'Atta, Rice & Dal',
       'Kitchen Essentials',
-      '/assets/atta-rice-and-dal.jpg',
+      '/assets/cat-staples.webp',
       3
     ).lastInsertRowid;
     const catSnacks = insertCat.run(
       'snacks',
       'Snacks & Drinks',
       'Namkeen, Juices',
-      '/assets/snacks-and-beverages.jpg',
+      '/assets/cat-snacks.webp',
       4
     ).lastInsertRowid;
 
@@ -176,7 +208,7 @@ export function seedIfEmpty() {
       catDairy,
       '500 ml',
       'Pasteurised toned milk, delivered chilled in insulated bags.',
-      '/assets/amul-milk.png',
+      '/assets/amul-milk.webp',
       '',
       28,
       27,
@@ -198,7 +230,7 @@ export function seedIfEmpty() {
       catStaples,
       '5 kg',
       '100% whole wheat chakki atta for soft rotis.',
-      '/assets/aashirvaad-shudh-chakki-atta-5-kg.jpg',
+      '/assets/prod-atta.webp',
       '12% OFF',
       290,
       255,
@@ -220,7 +252,7 @@ export function seedIfEmpty() {
       catDairy,
       '200 g',
       'Soft, rich malai paneer block stored at 4°C.',
-      '/assets/amul-malai-fresh-paneer-200-g.jpg',
+      '/assets/prod-paneer.webp',
       '',
       95,
       92,
@@ -242,7 +274,7 @@ export function seedIfEmpty() {
       catProduce,
       '4 pcs (800 g)',
       'Naturally ripened GI-tagged Ratnagiri Alphonso mangoes.',
-      '/assets/ratnagiri-alphonso-mangoes-4-pcs.jpg',
+      '/assets/prod-mangoes.webp',
       'FRESH',
       399,
       349,
@@ -264,7 +296,7 @@ export function seedIfEmpty() {
       catStaples,
       '1 kg',
       'Aged extra-long grain basmati rice.',
-      '/assets/india-gate-classic-basmati-rice-1-kg.jpg',
+      '/assets/prod-rice.webp',
       '',
       175,
       153,
@@ -286,7 +318,7 @@ export function seedIfEmpty() {
       catSnacks,
       '90 g',
       'Crunchy spiced corn puffs snack.',
-      '/assets/kurkure-masala-munch-90-g.jpg',
+      '/assets/prod-kurkure.webp',
       '',
       20,
       20,
@@ -308,7 +340,7 @@ export function seedIfEmpty() {
       catStaples,
       '1 L',
       'Light, healthy refined sunflower cooking oil pouch.',
-      '/assets/atta-rice-and-dal.jpg',
+      '/assets/prod-oil.webp',
       'DAILY STAPLE',
       165,
       150,
@@ -330,7 +362,7 @@ export function seedIfEmpty() {
       catStaples,
       '1 kg',
       'Desh ka namak — pure iodised cooking salt.',
-      '/assets/atta-rice-and-dal.jpg',
+      '/assets/prod-salt.webp',
       '',
       28,
       26,
@@ -352,7 +384,7 @@ export function seedIfEmpty() {
       catDairy,
       '100 g',
       'Utterly butterly delicious salted table butter.',
-      '/assets/dairy-bread-and-eggs.jpg',
+      '/assets/prod-butter.webp',
       '',
       60,
       58,
@@ -374,7 +406,7 @@ export function seedIfEmpty() {
       catProduce,
       '500 g + 100 g',
       'Locally sourced red tomatoes with aromatic dhania.',
-      '/assets/fruits-and-vegetables.jpg',
+      '/assets/prod-tomatoes.webp',
       'FARM PICK',
       48,
       39,
@@ -396,7 +428,7 @@ export function seedIfEmpty() {
       catDairy,
       '400 g',
       'Creamy homestyle dahi cup.',
-      '/assets/dairy-bread-and-eggs.jpg',
+      '/assets/prod-curd.webp',
       'EXPIRING SOON',
       42,
       36,
@@ -418,7 +450,7 @@ export function seedIfEmpty() {
       catSnacks,
       '1 L',
       'No added preservatives fruit beverage tetra pack.',
-      '/assets/snacks-and-beverages.jpg',
+      '/assets/prod-juice.webp',
       'OUT OF STOCK',
       130,
       115,
@@ -461,13 +493,27 @@ export function seedIfEmpty() {
     insertStockHist.run(pMilk, 50, 0, 50, 'Morning dairy restock', 'BATCH-M01', inventoryId, addDaysIso(-1) + ' 06:00:00');
     insertStockHist.run(pButter, -3, 8, 5, 'Low stock after rush orders', '', inventoryId, addDaysIso(0) + ' 08:30:00');
 
-    // Delivery Partners
+    // Delivery Partners + Linked Rider User Account (RDR-0001)
+    const rider1Id = db
+      .prepare(
+        `INSERT INTO users (name, email, phone, password_hash, role, permissions_json, is_active, address, rider_code, vehicle_no, membership_tier)
+         VALUES (?, ?, ?, ?, 'rider', ?, 1, ?, 'RDR-0001', 'KA-03-EL-4821', 'Rider')`
+      )
+      .run(
+        'Rajesh Kumar',
+        'rider@sudhirshop.in',
+        '+91 99001 78231',
+        defaultPw,
+        JSON.stringify(DEFAULT_ROLE_PERMISSIONS.rider),
+        'Agra Road, Dhule 424001'
+      ).lastInsertRowid;
+
     const insertPartner = db.prepare(
-      `INSERT INTO delivery_partners (name, phone, vehicle_no, rating, is_available) VALUES (?, ?, ?, ?, 1)`
+      `INSERT INTO delivery_partners (name, phone, vehicle_no, rating, is_available, user_id, rider_code) VALUES (?, ?, ?, ?, 1, ?, ?)`
     );
-    const dp1 = insertPartner.run('Rajesh Kumar', '+91 99001 78231', 'KA-03-EL-4821', 4.9).lastInsertRowid;
-    const dp2 = insertPartner.run('Suresh Babu', '+91 99002 65419', 'KA-01-MK-9012', 4.8).lastInsertRowid;
-    const dp3 = insertPartner.run('Mahesh Gowda', '+91 99003 33182', 'KA-05-HN-2190', 4.7).lastInsertRowid;
+    const dp1 = insertPartner.run('Rajesh Kumar', '+91 99001 78231', 'MH-18-EL-4821', 4.9, rider1Id, 'RDR-0001').lastInsertRowid;
+    const dp2 = insertPartner.run('Suresh Babu', '+91 99002 65419', 'MH-18-MK-9012', 4.8, null, 'RDR-0002').lastInsertRowid;
+    const dp3 = insertPartner.run('Mahesh Gowda', '+91 99003 33182', 'MH-18-HN-2190', 4.7, null, 'RDR-0003').lastInsertRowid;
 
     // Sample Orders across dates and statuses with unique SSS-YYYYMMDD-XXXX IDs
     const todayPrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -477,14 +523,14 @@ export function seedIfEmpty() {
     const threePrefix = threeDaysAgo.replace(/-/g, '');
 
     const addr1 = JSON.stringify({
-      label: 'Home · Indiranagar',
-      fullAddress: 'Flat 402, Green Park Apts, 12th Main, Indiranagar, Bengaluru',
-      pincode: '560038',
+      label: 'Home · Agra Road',
+      fullAddress: 'Flat 402, Green Park Apts, Near Sakri Road, Agra Road, Dhule',
+      pincode: '424001',
     });
     const addr2 = JSON.stringify({
-      label: 'Home · HSR Layout',
-      fullAddress: 'House 18, 27th Main Rd, Sector 1, HSR Layout, Bengaluru',
-      pincode: '560102',
+      label: 'Home · Walwadi',
+      fullAddress: 'House 18, Vidya Nagari, Deopur, Dhule',
+      pincode: '424002',
     });
 
     const insertOrder = db.prepare(
@@ -521,12 +567,12 @@ export function seedIfEmpty() {
       new Date(Date.now() - 12 * 60000).toISOString(),
       new Date(Date.now() - 4 * 60000).toISOString()
     ).lastInsertRowid;
-    insertOrderItem.run(o1, pMilk, 'Amul Taaza Toned Milk', '500 ml', '/assets/amul-milk.png', 2, 28, 27, 54, 0, 1, 'Exchangeable within 4 hours');
-    insertOrderItem.run(o1, pAtta, 'Aashirvaad Shudh Chakki Atta', '5 kg', '/assets/aashirvaad-shudh-chakki-atta-5-kg.jpg', 1, 290, 255, 255, 1, 1, 'Returnable within 48 hours');
-    insertOrderItem.run(o1, pRice, 'India Gate Classic Basmati Rice', '1 kg', '/assets/india-gate-classic-basmati-rice-1-kg.jpg', 1, 175, 153, 153, 1, 1, 'Returnable within 48 hours');
-    insertEvent.run(o1, 'confirmed', 'Order Confirmed', 'Received by Sudhir Super Shop Indiranagar', ownerId, new Date(Date.now() - 12 * 60000).toISOString());
+    insertOrderItem.run(o1, pMilk, 'Amul Taaza Toned Milk', '500 ml', '/assets/amul-milk.webp', 2, 28, 27, 54, 0, 1, 'Exchangeable within 4 hours');
+    insertOrderItem.run(o1, pAtta, 'Aashirvaad Shudh Chakki Atta', '5 kg', '/assets/prod-atta.webp', 1, 290, 255, 255, 1, 1, 'Returnable within 48 hours');
+    insertOrderItem.run(o1, pRice, 'India Gate Classic Basmati Rice', '1 kg', '/assets/prod-rice.webp', 1, 175, 153, 153, 1, 1, 'Returnable within 48 hours');
+    insertEvent.run(o1, 'confirmed', 'Order Confirmed', 'Received by Sudhir Super Shop Dhule', ownerId, new Date(Date.now() - 12 * 60000).toISOString());
     insertEvent.run(o1, 'packed', 'Packed & Quality Checked', 'All 4 items sealed fresh with cold-pack', inventoryId, new Date(Date.now() - 8 * 60000).toISOString());
-    insertEvent.run(o1, 'out_for_delivery', 'Out for Delivery', 'Rajesh Kumar is 1.1 km away on 12th Main Rd', ownerId, new Date(Date.now() - 4 * 60000).toISOString());
+    insertEvent.run(o1, 'out_for_delivery', 'Out for Delivery', 'Rajesh Kumar is 1.1 km away on Agra Road, Dhule', ownerId, new Date(Date.now() - 4 * 60000).toISOString());
 
     // Order 2: Delivered Yesterday (Ananya)
     const o2 = insertOrder.run(
@@ -544,9 +590,9 @@ export function seedIfEmpty() {
       yestDate + ' 11:20:00',
       yestDate + ' 11:31:00'
     ).lastInsertRowid;
-    const o2Item1 = insertOrderItem.run(o2, pMango, 'Ratnagiri Alphonso Mangoes', '4 pcs (800 g)', '/assets/ratnagiri-alphonso-mangoes-4-pcs.jpg', 1, 399, 349, 349, 1, 1, '12-hour freshness guarantee').lastInsertRowid;
-    insertOrderItem.run(o2, pPaneer, 'Amul Malai Fresh Paneer', '200 g', '/assets/amul-malai-fresh-paneer-200-g.jpg', 1, 95, 92, 92, 1, 1, '12-hour return policy');
-    insertOrderItem.run(o2, pKurkure, 'Kurkure Masala Munch', '90 g', '/assets/kurkure-masala-munch-90-g.jpg', 1, 20, 20, 20, 0, 1, 'Exchangeable if damaged');
+    const o2Item1 = insertOrderItem.run(o2, pMango, 'Ratnagiri Alphonso Mangoes', '4 pcs (800 g)', '/assets/prod-mangoes.webp', 1, 399, 349, 349, 1, 1, '12-hour freshness guarantee').lastInsertRowid;
+    insertOrderItem.run(o2, pPaneer, 'Amul Malai Fresh Paneer', '200 g', '/assets/prod-paneer.webp', 1, 95, 92, 92, 1, 1, '12-hour return policy');
+    insertOrderItem.run(o2, pKurkure, 'Kurkure Masala Munch', '90 g', '/assets/prod-kurkure.webp', 1, 20, 20, 20, 0, 1, 'Exchangeable if damaged');
     insertEvent.run(o2, 'confirmed', 'Order Confirmed', 'Received by store', ownerId, yestDate + ' 11:20:00');
     insertEvent.run(o2, 'packed', 'Packed & Quality Checked', 'Freshness checked & sealed', inventoryId, yestDate + ' 11:23:00');
     insertEvent.run(o2, 'out_for_delivery', 'Out for Delivery', 'Picked up by Suresh Babu', ownerId, yestDate + ' 11:25:00');
@@ -568,9 +614,9 @@ export function seedIfEmpty() {
       threeDaysAgo + ' 17:10:00',
       threeDaysAgo + ' 17:20:00'
     ).lastInsertRowid;
-    insertOrderItem.run(o3, pOil, 'Fortune Sunlite Refined Sunflower Oil', '1 L', '/assets/atta-rice-and-dal.jpg', 1, 165, 150, 150, 1, 1, 'Returnable within 48 hours');
-    insertOrderItem.run(o3, pSalt, 'Tata Salt Vacuum Evaporated Iodised', '1 kg', '/assets/atta-rice-and-dal.jpg', 1, 28, 26, 26, 1, 1, 'Returnable within 48 hours');
-    insertOrderItem.run(o3, pButter, 'Amul Pasteurised Salted Butter', '100 g', '/assets/dairy-bread-and-eggs.jpg', 1, 60, 58, 58, 0, 1, 'Exchangeable within 6 hours');
+    insertOrderItem.run(o3, pOil, 'Fortune Sunlite Refined Sunflower Oil', '1 L', '/assets/prod-oil.webp', 1, 165, 150, 150, 1, 1, 'Returnable within 48 hours');
+    insertOrderItem.run(o3, pSalt, 'Tata Salt Vacuum Evaporated Iodised', '1 kg', '/assets/prod-salt.webp', 1, 28, 26, 26, 1, 1, 'Returnable within 48 hours');
+    insertOrderItem.run(o3, pButter, 'Amul Pasteurised Salted Butter', '100 g', '/assets/prod-butter.webp', 1, 60, 58, 58, 0, 1, 'Exchangeable within 6 hours');
     insertEvent.run(o3, 'confirmed', 'Order Confirmed', 'Received by store', ownerId, threeDaysAgo + ' 17:10:00');
     insertEvent.run(o3, 'delivered', 'Delivered to Doorstep', 'Handed over at reception', ownerId, threeDaysAgo + ' 17:20:00');
 
@@ -590,8 +636,8 @@ export function seedIfEmpty() {
       yestDate + ' 19:05:00',
       yestDate + ' 19:16:00'
     ).lastInsertRowid;
-    const o4Item1 = insertOrderItem.run(o4, pAtta, 'Aashirvaad Shudh Chakki Atta', '5 kg', '/assets/aashirvaad-shudh-chakki-atta-5-kg.jpg', 1, 290, 255, 255, 1, 1, 'Returnable within 48 hours').lastInsertRowid;
-    insertOrderItem.run(o4, pGreens, 'Farm Fresh Tomatoes & Coriander Combo', '500 g + 100 g', '/assets/fruits-and-vegetables.jpg', 2, 48, 39, 78, 1, 1, '12-hour freshness guarantee');
+    const o4Item1 = insertOrderItem.run(o4, pAtta, 'Aashirvaad Shudh Chakki Atta', '5 kg', '/assets/prod-atta.webp', 1, 290, 255, 255, 1, 1, 'Returnable within 48 hours').lastInsertRowid;
+    insertOrderItem.run(o4, pGreens, 'Farm Fresh Tomatoes & Coriander Combo', '500 g + 100 g', '/assets/prod-tomatoes.webp', 2, 48, 39, 78, 1, 1, '12-hour freshness guarantee');
     insertEvent.run(o4, 'confirmed', 'Order Confirmed', 'Received by store', ownerId, yestDate + ' 19:05:00');
     insertEvent.run(o4, 'delivered', 'Delivered to Doorstep', 'COD collected by Mahesh Gowda', ownerId, yestDate + ' 19:16:00');
 
@@ -611,9 +657,34 @@ export function seedIfEmpty() {
       threeDaysAgo + ' 09:40:00',
       threeDaysAgo + ' 09:42:00'
     ).lastInsertRowid;
-    insertOrderItem.run(o5, pRice, 'India Gate Classic Basmati Rice', '1 kg', '/assets/india-gate-classic-basmati-rice-1-kg.jpg', 1, 175, 153, 153, 1, 1, 'Returnable within 48 hours');
+    insertOrderItem.run(o5, pRice, 'India Gate Classic Basmati Rice', '1 kg', '/assets/prod-rice.webp', 1, 175, 153, 153, 1, 1, 'Returnable within 48 hours');
     insertEvent.run(o5, 'confirmed', 'Order Confirmed', 'Received by store', ownerId, threeDaysAgo + ' 09:40:00');
     insertEvent.run(o5, 'cancelled', 'Order Cancelled', 'Cancelled by customer before dispatch', customer2Id, threeDaysAgo + ' 09:42:00');
+
+    const o6Created = new Date().toISOString();
+    const o6 = db
+      .prepare(
+        `INSERT INTO orders (
+          order_number, customer_id, delivery_address_json, payment_method, payment_status,
+          subtotal, handling_fee, total_amount, status, delivery_partner_id, estimated_delivery_mins,
+          cancellation_reason, workflow_stage, availability_status, stage_updated_at, created_at, updated_at
+        ) VALUES (?, ?, ?, 'UPI', 'paid', 150, 4, 154, 'confirmed', NULL, 10, '', 'pending_availability', 'pending', ?, ?, ?)`
+      )
+      .run(
+        `SSS-${todayPrefix}-0002`,
+        customer2Id,
+        addr2,
+        o6Created,
+        o6Created,
+        o6Created
+      ).lastInsertRowid;
+    insertOrderItem.run(o6, pOil, 'Fortune Sunlite Refined Sunflower Oil', '1 L', '/assets/prod-oil.webp', 1, 165, 150, 150, 1, 1, 'Returnable within 48 hours');
+    insertEvent.run(o6, 'confirmed', 'Order Received', 'Awaiting store availability confirmation', customer2Id, o6Created);
+
+    // Sync seeded workflow stages for Orders 1-5
+    db.prepare(`UPDATE orders SET workflow_stage = 'out_for_delivery', availability_status = 'available', stage_updated_at = updated_at WHERE id = ?`).run(o1);
+    db.prepare(`UPDATE orders SET workflow_stage = 'delivered', availability_status = 'available', stage_updated_at = updated_at WHERE id IN (?, ?, ?)`).run(o2, o3, o4);
+    db.prepare(`UPDATE orders SET workflow_stage = 'cancelled', availability_status = 'available', stage_updated_at = updated_at WHERE id = ?`).run(o5);
 
     // Seed Cart for Ananya (with Fortune Oil at ₹150 + Milk + Rice so user can immediately test cart and price-change rule!)
     db.prepare(`INSERT INTO cart_items (user_id, product_id, quantity, added_price) VALUES (?, ?, ?, ?)`).run(customerId, pMilk, 2, 27);
@@ -644,7 +715,7 @@ export function seedIfEmpty() {
       o2Item1,
       customerId,
       pMango,
-      JSON.stringify(['/assets/ratnagiri-alphonso-mangoes-4-pcs.jpg']),
+      JSON.stringify(['/assets/prod-mangoes.webp']),
       new Date(Date.now() - 45 * 60000).toISOString(),
       new Date(Date.now() - 45 * 60000).toISOString()
     );
@@ -663,7 +734,7 @@ export function seedIfEmpty() {
       o4Item1,
       customer2Id,
       pAtta,
-      JSON.stringify(['/assets/aashirvaad-shudh-chakki-atta-5-kg.jpg']),
+      JSON.stringify(['/assets/prod-atta.webp']),
       supportId,
       yestDate + ' 20:00:00',
       yestDate + ' 20:15:00',
@@ -733,4 +804,120 @@ export function seedIfEmpty() {
       details: { productName: 'Nandini Thick Fresh Curd', qty: 4 },
     });
   });
+}
+
+export function syncAssetImages() {
+  const db = getDb();
+  const catMap = {
+    dairy: '/assets/cat-dairy.webp',
+    produce: '/assets/cat-produce.webp',
+    staples: '/assets/cat-staples.webp',
+    snacks: '/assets/cat-snacks.webp',
+  };
+  for (const [slug, img] of Object.entries(catMap)) {
+    db.prepare(`UPDATE categories SET image_url = ? WHERE slug = ? AND image_url LIKE '%.jpg'`).run(img, slug);
+  }
+  const prodMap = {
+    'SSS-DRY-001': '/assets/amul-milk.webp',
+    'SSS-STP-002': '/assets/prod-atta.webp',
+    'SSS-DRY-003': '/assets/prod-paneer.webp',
+    'SSS-PRD-004': '/assets/prod-mangoes.webp',
+    'SSS-STP-005': '/assets/prod-rice.webp',
+    'SSS-SNK-006': '/assets/prod-kurkure.webp',
+    'SSS-STP-007': '/assets/prod-oil.webp',
+    'SSS-STP-008': '/assets/prod-salt.webp',
+    'SSS-DRY-009': '/assets/prod-butter.webp',
+    'SSS-PRD-010': '/assets/prod-tomatoes.webp',
+    'SSS-DRY-011': '/assets/prod-curd.webp',
+    'SSS-SNK-012': '/assets/prod-juice.webp',
+  };
+  for (const [sku, img] of Object.entries(prodMap)) {
+    db.prepare(`UPDATE products SET image_url = ? WHERE sku = ? AND (image_url LIKE '%.jpg' OR image_url = '/assets/amul-milk.png')`).run(img, sku);
+  }
+  const legacyUrlMap = {
+    '/assets/amul-milk.png': '/assets/amul-milk.webp',
+    '/assets/aashirvaad-shudh-chakki-atta-5-kg.jpg': '/assets/prod-atta.webp',
+    '/assets/amul-malai-fresh-paneer-200-g.jpg': '/assets/prod-paneer.webp',
+    '/assets/ratnagiri-alphonso-mangoes-4-pcs.jpg': '/assets/prod-mangoes.webp',
+    '/assets/india-gate-classic-basmati-rice-1-kg.jpg': '/assets/prod-rice.webp',
+    '/assets/kurkure-masala-munch-90-g.jpg': '/assets/prod-kurkure.webp',
+    '/assets/atta-rice-and-dal.jpg': '/assets/prod-oil.webp',
+    '/assets/dairy-bread-and-eggs.jpg': '/assets/prod-butter.webp',
+    '/assets/fruits-and-vegetables.jpg': '/assets/prod-tomatoes.webp',
+    '/assets/snacks-and-beverages.jpg': '/assets/prod-juice.webp',
+  };
+  for (const [oldUrl, newUrl] of Object.entries(legacyUrlMap)) {
+    db.prepare(`UPDATE order_items SET image_url = ? WHERE image_url = ?`).run(newUrl, oldUrl);
+    db.prepare(`UPDATE return_requests SET photo_urls_json = REPLACE(photo_urls_json, ?, ?) WHERE photo_urls_json LIKE ?`).run(
+      oldUrl,
+      newUrl,
+      `%${oldUrl}%`
+    );
+  }
+}
+
+export function ensureDefaultRiderLinked() {
+  const db = getDb();
+  ensureSystemRoles();
+  const riderExists = db.prepare(`SELECT id FROM users WHERE role = 'rider'`).get();
+  if (!riderExists) {
+    const dp1 = db.prepare(`SELECT * FROM delivery_partners ORDER BY id ASC LIMIT 1`).get();
+    const riderId = db
+      .prepare(
+        `INSERT INTO users (name, email, phone, password_hash, role, permissions_json, is_active, address, rider_code, vehicle_no, membership_tier)
+         VALUES (?, 'rider@sudhirshop.in', ?, ?, 'rider', ?, 1, 'Agra Road, Dhule 424001', 'RDR-0001', ?, 'Rider')`
+      )
+      .run(
+        dp1?.name || 'Rajesh Kumar',
+        dp1?.phone || '+91 99001 78231',
+        hashPassword('Sudhir@123'),
+        JSON.stringify(DEFAULT_ROLE_PERMISSIONS.rider),
+        dp1?.vehicle_no || 'MH-18-EL-4821'
+      ).lastInsertRowid;
+    if (dp1) {
+      db.prepare(`UPDATE delivery_partners SET user_id = ?, rider_code = 'RDR-0001' WHERE id = ?`).run(riderId, dp1.id);
+    }
+  }
+  // Migrate legacy seeded Bengaluru demo addresses to Dhule 424001 / 424002 without touching user-added addresses
+  db.prepare(
+    `UPDATE addresses
+     SET label = 'Home · Agra Road',
+         full_address = 'Flat 402, Green Park Apts, Near Sakri Road, Agra Road, Dhule',
+         pincode = '424001'
+     WHERE pincode = '560038' AND full_address LIKE '%Indiranagar, Bengaluru%'`
+  ).run();
+  db.prepare(
+    `UPDATE addresses
+     SET label = 'Work · Deopur',
+         full_address = '3rd Floor, Business Square, Deopur Main Rd, Dhule',
+         pincode = '424002'
+     WHERE pincode = '560034' AND full_address LIKE '%Koramangala, Bengaluru%'`
+  ).run();
+  db.prepare(
+    `UPDATE addresses
+     SET label = 'Home · Walwadi',
+         full_address = 'House 18, Vidya Nagari, Deopur, Dhule',
+         pincode = '424002'
+     WHERE pincode = '560102' AND full_address LIKE '%HSR Layout, Bengaluru%'`
+  ).run();
+  db.prepare(
+    `UPDATE users SET address = 'Agra Road, Dhule 424001'
+     WHERE email = 'rider@sudhirshop.in' AND address LIKE '%Bengaluru%'`
+  ).run();
+  for (const [email, perms] of [
+    ['viewer@sudhirshop.in', DEFAULT_ROLE_PERMISSIONS.order_viewer],
+    ['inventory@sudhirshop.in', DEFAULT_ROLE_PERMISSIONS.inventory_manager],
+  ]) {
+    const u = db.prepare(`SELECT id, permissions_json FROM users WHERE email = ?`).get(email);
+    if (u) {
+      let arr = [];
+      try { arr = JSON.parse(u.permissions_json || '[]'); } catch (_) {}
+      if (!arr.includes('orders:process')) {
+        db.prepare(`UPDATE users SET permissions_json = ? WHERE id = ?`).run(
+          JSON.stringify(Array.from(new Set([...arr, ...perms]))),
+          u.id
+        );
+      }
+    }
+  }
 }
